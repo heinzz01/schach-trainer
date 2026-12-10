@@ -20,11 +20,22 @@
 </head>
 <body>
   <header class="topbar">
-    <a href="#" class="brand" id="homeLink">♞ <span class="lang">Eröffnungs-</span>Trainer</a>
+    <a href="#" class="brand" id="homeLink">♞ <span class="brand-text"><span class="lang">Eröffnungs-</span>Trainer</span></a>
     <nav id="crumbs"></nav>
     <a href="#spiel" class="topnav">♟ <span class="lang">Freies </span>Spiel</a>
     <a href="#stellung" class="topnav">📷 <span class="lang">Stellung </span>analysieren</a>
+    <a href="#quiz" class="topnav">Quiz</a>
+    <button class="more-btn" id="moreBtn" aria-label="Einstellungen" title="Einstellungen">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
+    </button>
   </header>
+  <!-- Handy: Einstellungen der Spielansicht (füllt app.js „Handy: … hinter ⋯“) -->
+  <div class="more-shade" id="moreShade"></div>
+  <div class="more-sheet" id="moreSheet" role="dialog" aria-label="Einstellungen">
+    <div class="more-head"><b>Einstellungen</b><button class="btn ghost small" id="moreClose" aria-label="Schließen">✕</button></div>
+    <div class="more-body" id="moreBody"></div>
+    <div class="muted hidden" id="moreEmpty">Hier gibt es gerade nichts einzustellen.</div>
+  </div>
 
   <!-- Startseite -->
   <main id="viewHome" class="view">
@@ -39,6 +50,10 @@
     <a href="#stellung" class="play-cta">
       <span class="cta-icon">📷</span>
       <span><b>Stellung analysieren</b><small>Foto vom Brett einlesen oder Figuren selbst aufstellen: Der Trainer zeigt die besten Züge, und du kannst die Stellung so oft durchspielen, wie du willst.</small></span>
+    </a>
+    <a href="#quiz" class="play-cta">
+      <span class="cta-icon"><svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" fill="currentColor"><path d="M10 2h4v3.6a2.2 2.2 0 1 1 0 4.4V13h-3a2.2 2.2 0 1 0-4.4 0H3V9.6a2.2 2.2 0 1 0 0-4.4V2h7zM14 13h7v9h-7v-3.6a2.2 2.2 0 1 0-4.4 0V22H3v-7"/></svg></span>
+      <span><b>Quiz</b><small>Knifflige Taktikaufgaben wie das Daily Puzzle bei Chess.com, so viele du willst: 1 bis 5 Züge, Schwierigkeit nach deiner Wertung, 5 Herzen pro Aufgabe.</small></span>
     </a>
     <section id="repCards" class="cards"></section>
     <section class="howto">
@@ -93,7 +108,42 @@
   </main>
 
   <!-- Brett -->
-  <main id="viewPlay" class="view hidden">
+  <!-- Quiz: Taktikaufgaben (quiz/quiz.js) -->
+  <main id="viewQuiz" class="view spielansicht hidden">
+    <div class="play">
+      <div class="board-wrap">
+        <div class="mat-bar quiz-top"><span class="mat-name" id="qWho"></span><span class="herzen" id="qHearts" title="Herzen: Ein falscher Zug oder ein Hinweis kostet eins"></span></div>
+        <div id="quizBoard" class="quiz-board"></div>
+        <div class="under-board">
+          <div class="demo-controls">
+            <button class="btn" id="qHint">Hinweis</button>
+            <button class="btn" id="qSolution">Lösung zeigen</button>
+            <button class="btn primary hidden" id="qNext">Nächste Aufgabe</button>
+            <button class="btn hidden" id="qRetry">Nochmal</button>
+          </div>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="mode-row"><span class="mode-label">Quiz</span><span id="qInfo"></span></div>
+        <div class="quiz-rating"><span class="qr-num" id="qRating">1000</span><span class="qr-delta" id="qDelta"></span><span class="muted">deine Quiz-Wertung</span></div>
+        <div class="status" id="qStatus"></div>
+        <div class="note" id="qNote"></div>
+        <div class="quiz-themes" id="qThemes"></div>
+        <a class="muted small hidden" id="qLink" target="_blank" rel="noopener">Aufgabe auf Lichess ansehen</a>
+        <div class="gb-title">Schwierigkeit</div>
+        <span class="seg" id="qStufe"><button data-stufe="standard">Standard</button><button data-stufe="schwer">Schwer</button><button data-stufe="sehr">Sehr schwer</button></span>
+        <div class="gb-title">Länge</div>
+        <span class="seg" id="qLaenge"><button data-laenge="gemischt">Gemischt (1–5 Züge)</button><button data-laenge="lang">Lang (3–5)</button></span>
+        <label class="toggle"><input type="checkbox" id="qHard"> Ohne Coach-Tipps bei falschen Zügen</label>
+        <div class="gb-title">Bisher</div>
+        <div class="quiz-stats" id="qStats"></div>
+        <div class="quiz-hist" id="qHist"></div>
+        <div class="muted small">Aufgaben aus echten Partien, aus der freien Lichess-Datenbank (CC0). Die Stufe gilt ab der nächsten Aufgabe.</div>
+      </aside>
+    </div>
+  </main>
+
+  <main id="viewPlay" class="view spielansicht hidden">
     <div class="play">
       <div class="board-wrap">
         <div class="mat-bar" id="matTop"></div>

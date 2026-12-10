@@ -1,0 +1,295 @@
+// ---------- Quiz: Taktikaufgaben wie das Daily Puzzle bei Chess.com, aber so viele, wie du willst ----------
+// Aufgaben: data/quiz.js (Auswahl aus der Lichess-Datenbank, CC0, erzeugt von tools/quiz-auswahl.py).
+// Ablauf wie bei Chess.com: 5 Herzen, falscher Zug oder Hinweis kostet ein Herz, Hinweis in zwei Stufen
+// (erst die Figur, dann der Zug), ohne Herzen geht es trotzdem weiter. Wertung wie Elo: Gelöst zählt nur
+// ohne Fehler und ohne Hinweis. Die Stufe wählt Aufgaben relativ zu deiner Wertung.
+// Eingebunden von app.js (initQuiz), Ansicht #quiz in index.html (viewQuiz), Speicher schach-trainer-quiz-v1.
+
+const QKEY = "schach-trainer-quiz-v1"
+// Abstand der Aufgaben zur eigenen Wertung je Stufe (Chess.com nennt keine Zahlen, das hier ist unsere Wahl)
+const STUFEN = {standard: -150, schwer: 100, sehr: 300}
+const THEMEN = {
+  mate: "Matt", mateIn1: "Matt in 1", mateIn2: "Matt in 2", mateIn3: "Matt in 3", mateIn4: "Matt in 4", mateIn5: "Matt in 5",
+  fork: "Gabel", pin: "Fesselung", skewer: "Spieß", discoveredAttack: "Abzugsangriff", discoveredCheck: "Abzugsschach",
+  doubleCheck: "Doppelschach", sacrifice: "Opfer", deflection: "Ablenkung", attraction: "Hinlenkung", clearance: "Räumung",
+  interference: "Unterbrechung", intermezzo: "Zwischenzug", xRayAttack: "Röntgenangriff", zugzwang: "Zugzwang",
+  quietMove: "Stiller Zug", defensiveMove: "Verteidigung", trappedPiece: "Gefangene Figur", hangingPiece: "Ungedeckte Figur",
+  capturingDefender: "Verteidiger schlagen", exposedKing: "Offener König", kingsideAttack: "Königsangriff",
+  queensideAttack: "Angriff am Damenflügel", advancedPawn: "Vorgerückter Bauer", promotion: "Umwandlung",
+  underPromotion: "Unterverwandlung", enPassant: "En passant", castling: "Rochade", attackingF2F7: "Angriff auf f2/f7",
+  collinearMove: "Zug auf derselben Linie", backRankMate: "Grundreihenmatt", smotheredMate: "Ersticktes Matt",
+  anastasiaMate: "Anastasia-Matt", arabianMate: "Arabisches Matt", bodenMate: "Boden-Matt", doubleBishopMate: "Läuferpaar-Matt",
+  dovetailMate: "Schwalbenschwanz-Matt", swallowstailMate: "Schwalbenschwanz-Matt", hookMate: "Hakenmatt",
+  epauletteMate: "Epaulettenmatt", operaMate: "Opernmatt", pillsburysMate: "Pillsbury-Matt", morphysMate: "Morphy-Matt",
+  blindSwineMate: "Blinde-Schweine-Matt", cornerMate: "Eckmatt", triangleMate: "Dreiecksmatt", killBoxMate: "Kill-Box-Matt",
+  vukovicMate: "Vuković-Matt", balestraMate: "Balestra-Matt",
+  pawnEndgame: "Bauernendspiel", rookEndgame: "Turmendspiel", bishopEndgame: "Läuferendspiel", knightEndgame: "Springerendspiel",
+  queenEndgame: "Damenendspiel", queenRookEndgame: "Dame-und-Turm-Endspiel"
+}
+const HERZ = (voll) => `<svg viewBox="0 0 24 24" class="herz${voll ? "" : " leer"}" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.2 4.5 6 4.5c2.3 0 3.7 1.3 4.5 2.6.4.6 1.6.6 2 0 .8-1.3 2.2-2.6 4.5-2.6 3.8 0 5.6 3.9 4 7.2C19.5 16.4 12 21 12 21z"/></svg>`
+const FARBE = {w: "Weiß", b: "Schwarz"}
+
+export function initQuiz(d) {
+  const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ} = d
+  const st = Object.assign({rating: 1000, n: 0, solved: 0, streak: 0, best: 0, stufe: "schwer", laenge: "gemischt", hard: false, seen: [], hist: []}, load(QKEY, {}))
+  const persist = () => save(QKEY, st)
+  const ALL = QUIZ.map(s => {
+    const [id, fen, moves, rating, themes] = s.split("|")
+    return {id, fen, moves: moves.split(" "), rating: +rating, themes: themes ? themes.split(" ") : []}
+  })
+  const eigeneZuege = p => Math.floor(p.moves.length / 2)
+
+  const board = new Chessboard($("quizBoard"), {
+    position: "8/8/8/8/8/8/8/8 w - - 0 1",
+    assetsUrl: "./vendor/cm-chessboard-assets/",
+    style: {cssClass: "green", pieces: {file: "pieces/staunty.svg"}, animationDuration: 250},
+    extensions: [{class: Markers, props: {autoMarkers: null}}, {class: Arrows}]
+  })
+  let P = null // laufende Aufgabe
+
+  // ---------- Aufgabe wählen ----------
+  function pick() {
+    const seen = new Set(st.seen)
+    const passt = p => st.laenge !== "lang" || eigeneZuege(p) >= 3
+    let pool = ALL.filter(p => passt(p) && !seen.has(p.id))
+    if (!pool.length) { st.seen = []; persist(); pool = ALL.filter(passt) }
+    const ziel = st.rating + STUFEN[st.stufe]
+    for (let w = 75; w < 3000; w += 75) {
+      const c = pool.filter(p => Math.abs(p.rating - ziel) <= w)
+      if (c.length >= 8 || (w > 600 && c.length)) return c[Math.floor(Math.random() * c.length)]
+    }
+    return pool[Math.floor(Math.random() * pool.length)]
+  }
+
+  // ---------- Ablauf ----------
+  function start(p = pick(), nochmal = false) {
+    const chess = new Chess(p.fen)
+    const me = chess.turn() === "w" ? "b" : "w" // der erste Zug gehört dem Gegner
+    P = {p, chess, me, idx: 0, hearts: 5, hintStep: 0, failed: false, rated: nochmal, done: false, busy: true, delta: null, nochmal}
+    board.disableMoveInput()
+    clearHelpers()
+    board.setOrientation(me === "w" ? COLOR.white : COLOR.black)
+    board.setPosition(p.fen, false)
+    setStatus(`${FARBE[chess.turn()]} zieht …`)
+    $("qNote").textContent = ""
+    render()
+    setTimeout(() => {
+      if (P.p !== p) return
+      play(p.moves[0])
+      P.idx = 1
+      P.busy = false
+      setStatus(`Du spielst ${FARBE[me]}: Finde den besten Zug.`)
+      board.enableMoveInput(onInput, me === "w" ? COLOR.white : COLOR.black)
+    }, 700)
+  }
+  function play(uci) {
+    const mv = P.chess.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined})
+    board.setPosition(P.chess.fen(), true)
+    lastMove(mv.from, mv.to)
+    return mv
+  }
+  function onInput(ev) {
+    if (!P || P.done) return false
+    if (ev.type === INPUT_EVENT_TYPE.moveInputStarted) {
+      board.removeMarkers(MK.select)
+      if (P.busy || P.chess.turn() !== P.me) return false
+      const moves = P.chess.moves({square: ev.squareFrom, verbose: true})
+      if (!moves.length) return false
+      board.addMarker(MK.select, ev.squareFrom)
+      board.addLegalMovesMarkers(moves)
+      return true
+    }
+    if (ev.type === INPUT_EVENT_TYPE.moveInputCanceled) { board.removeMarkers(MK.select); board.removeLegalMovesMarkers() }
+    if (ev.type === INPUT_EVENT_TYPE.validateMoveInput) {
+      ev.animate = false
+      board.removeMarkers(MK.select)
+      board.removeLegalMovesMarkers()
+      return userMove(ev.squareFrom, ev.squareTo)
+    }
+    if (ev.type === INPUT_EVENT_TYPE.moveInputFinished && ev.legalMove) board.setPosition(P.chess.fen(), false)
+  }
+  function userMove(from, to) {
+    const exp = P.p.moves[P.idx]
+    if (!P.chess.moves({square: from, verbose: true}).some(m => m.to === to)) return false
+    // Umwandlung: die erwartete Figur nehmen, sonst Dame
+    const promo = exp.startsWith(from + to) && exp[4] ? exp[4] : "q"
+    const mv = P.chess.move({from, to, promotion: promo})
+    const uci = from + to + (mv.promotion || "")
+    if (uci === exp || P.chess.isCheckmate()) { // ein anderes Matt zählt auch
+      P.idx++
+      clearHelpers()
+      lastMove(from, to)
+      P.hintStep = 0
+      if (P.chess.isCheckmate() || P.idx >= P.p.moves.length) { solved(); return true }
+      setStatus(`Richtig: ${de(mv.san)}. Weiter so!`, "good")
+      P.busy = true
+      setTimeout(() => {
+        if (!P || P.done) return
+        const r = play(P.p.moves[P.idx])
+        P.idx++
+        P.busy = false
+        setStatus(`${FARBE[P.chess.turn() === "w" ? "b" : "w"]} antwortet ${de(r.san)}. Und jetzt?`)
+      }, 450)
+      return true
+    }
+    // Falsch: Zug zurücknehmen, Herz abziehen, Feld rot zeigen, Coach erklärt
+    const vorher = P.chess.fen()
+    P.chess.undo()
+    wrong(mv, vorher)
+    return false
+  }
+  function wrong(mv, fenNachZug) {
+    P.hearts = Math.max(0, P.hearts - 1)
+    fail()
+    board.removeMarkers(MK.wrong)
+    board.addMarker(MK.wrong, mv.to)
+    setStatus(`${de(mv.san)} ist nicht der beste Zug.`, "bad")
+    $("qNote").textContent = P.hearts ? "" : "Keine Herzen mehr – du kannst trotzdem weitersuchen oder dir die Lösung zeigen lassen."
+    render()
+    if (st.hard) return
+    // Coach-Tipp: Was hätte der Gegner auf den falschen Zug geantwortet?
+    const p = P.p, idx = P.idx
+    engine().run(fenNachZug, {depth: 12}).then(r => {
+      if (!P || P.p !== p || P.idx !== idx || P.done || !r.pv[0]) return
+      const c = new Chess(fenNachZug)
+      const ant = c.move({from: r.pv[0].slice(0, 2), to: r.pv[0].slice(2, 4), promotion: r.pv[0][4] || "q"})
+      let t = `Coach: Auf ${de(mv.san)} hätte ${FARBE[c.turn() === "w" ? "b" : "w"]} ${de(ant.san)}`
+      if (r.mate !== null && r.mate > 0) t += ` und setzt in ${r.mate} ${r.mate === 1 ? "Zug" : "Zügen"} matt.`
+      else if (r.score > 250) t += " und steht danach klar besser."
+      else if (r.score > 80) t += " und steht danach etwas besser."
+      else t += ". Es gibt aber einen stärkeren Zug für dich."
+      $("qNote").textContent = t + (P.hearts ? "" : " Keine Herzen mehr – du kannst trotzdem weitersuchen.")
+    })
+  }
+  function fail() { if (!P.rated) rate(false); P.failed = true }
+  function rate(ok) {
+    const p = P.p
+    const erwartet = 1 / (1 + 10 ** ((p.rating - st.rating) / 400))
+    const k = st.n < 20 ? 40 : 20
+    const delta = Math.round(k * ((ok ? 1 : 0) - erwartet))
+    st.rating += delta
+    st.n++
+    if (ok) { st.solved++; st.streak++ } else st.streak = 0
+    st.best = Math.max(st.best, st.rating)
+    st.seen.push(p.id)
+    if (st.seen.length > 3000) st.seen.splice(0, st.seen.length - 3000)
+    st.hist.unshift({id: p.id, ok, r: p.rating, d: delta})
+    st.hist.length = Math.min(st.hist.length, 30)
+    persist()
+    P.rated = true
+    P.delta = delta
+  }
+  function solved() {
+    P.done = true
+    board.disableMoveInput()
+    if (!P.rated) rate(true)
+    const d = P.delta
+    if (P.nochmal) setStatus("Gelöst! (Wiederholung, zählt nicht für die Wertung)", "good")
+    else if (!P.failed) setStatus(`Gelöst! Wertung ${d >= 0 ? "+" : ""}${d}`, "good")
+    else setStatus(`Gelöst – mit Hilfe. Wertung ${d >= 0 ? "+" : ""}${d}`, "good")
+    $("qNote").textContent = ""
+    render()
+  }
+  function hint() {
+    if (!P || P.done || P.busy) return
+    const exp = P.p.moves[P.idx]
+    P.hearts = Math.max(0, P.hearts - 1)
+    fail()
+    if (P.hintStep === 0) {
+      board.removeMarkers(MK.tip)
+      board.addMarker(MK.tip, exp.slice(0, 2))
+      setStatus("Hinweis: Mit dieser Figur geht es weiter.")
+      P.hintStep = 1
+    } else {
+      board.removeArrows()
+      board.addArrow(ARROW_TYPE.default, exp.slice(0, 2), exp.slice(2, 4))
+      setStatus("Hinweis: Das ist der Zug.")
+      P.hintStep = 2
+    }
+    render()
+  }
+  async function solution() {
+    if (!P || P.done || P.busy) return
+    fail()
+    P.busy = true
+    board.disableMoveInput()
+    clearHelpers()
+    const p = P.p
+    setStatus("Die Lösung:")
+    $("qNote").textContent = "Lösung:"
+    while (P && P.p === p && P.idx < p.moves.length) {
+      await new Promise(r => setTimeout(r, 900))
+      if (!P || P.p !== p) return
+      const mv = play(p.moves[P.idx])
+      P.idx++
+      $("qNote").textContent += " " + de(mv.san)
+    }
+    P.done = true
+    P.busy = false
+    setStatus(`Lösung gezeigt. Wertung ${P.delta >= 0 ? "+" : ""}${P.delta ?? 0}`, "bad")
+    render()
+  }
+
+  // ---------- Anzeige ----------
+  function lastMove(from, to) {
+    board.removeMarkers(MK.last)
+    board.addMarker(MK.last, from)
+    board.addMarker(MK.last, to)
+  }
+  function clearHelpers() {
+    board.removeArrows()
+    board.removeMarkers(MK.tip)
+    board.removeMarkers(MK.wrong)
+    board.removeMarkers(MK.select)
+    board.removeLegalMovesMarkers()
+  }
+  function setStatus(t, kind = "") {
+    $("qStatus").textContent = t
+    $("qStatus").className = "status " + kind
+  }
+  function render() {
+    $("qRating").textContent = st.rating
+    const d = P && P.delta
+    $("qDelta").textContent = d == null || (P && P.nochmal) ? "" : (d >= 0 ? "+" : "") + d
+    $("qDelta").className = "qr-delta " + (d > 0 ? "plus" : d < 0 ? "minus" : "")
+    if (P) {
+      $("qWho").innerHTML = `<span class="dot ${P.me}"></span>Du spielst ${FARBE[P.me]}`
+      $("qHearts").innerHTML = [1, 2, 3, 4, 5].map(i => HERZ(i <= P.hearts)).join("")
+      $("qInfo").textContent = P.done ? `Aufgabe ${P.p.rating}` : `${eigeneZuege(P.p)} ${eigeneZuege(P.p) === 1 ? "Zug" : "Züge"}`
+      const themen = P.p.themes.map(t => THEMEN[t]).filter((t, i, a) => t && a.indexOf(t) === i)
+      $("qThemes").innerHTML = P.done && themen.length ? themen.map(t => `<span class="tag">${t}</span>`).join("") : ""
+      $("qLink").classList.toggle("hidden", !P.done)
+      $("qLink").href = `https://lichess.org/training/${P.p.id}`
+    }
+    const done = P && P.done
+    $("qHint").classList.toggle("hidden", !!done)
+    $("qSolution").classList.toggle("hidden", !!done)
+    $("qNext").classList.toggle("hidden", !done)
+    $("qRetry").classList.toggle("hidden", !done)
+    $("qHint").textContent = P && P.hintStep === 1 ? "Zug zeigen" : "Hinweis"
+    $("qStufe").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.stufe === st.stufe))
+    $("qLaenge").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.laenge === st.laenge))
+    $("qHard").checked = st.hard
+    const quote = st.n ? Math.round(100 * st.solved / st.n) : 0
+    $("qStats").innerHTML = st.n
+      ? `<b>${st.solved}</b> von ${st.n} gelöst (${quote} %) · Serie <b>${st.streak}</b> · Bestwert <b>${st.best}</b>`
+      : "Noch keine Aufgabe gelöst. Die Wertung startet bei 1000 und passt sich schnell an."
+    $("qHist").innerHTML = st.hist.slice(0, 12).map(h =>
+      `<span class="qh ${h.ok ? "ok" : "no"}" title="Aufgabe ${h.r}: ${h.ok ? "gelöst" : "nicht gelöst"} (${h.d >= 0 ? "+" : ""}${h.d})">${h.r}</span>`).join("")
+  }
+
+  // ---------- Knöpfe ----------
+  $("qHint").onclick = hint
+  $("qSolution").onclick = solution
+  $("qNext").onclick = () => start()
+  $("qRetry").onclick = () => P && start(P.p, true)
+  $("qStufe").onclick = e => { const b = e.target.closest("[data-stufe]"); if (b) { st.stufe = b.dataset.stufe; persist(); render() } }
+  $("qLaenge").onclick = e => { const b = e.target.closest("[data-laenge]"); if (b) { st.laenge = b.dataset.laenge; persist(); render() } }
+  $("qHard").onchange = e => { st.hard = e.target.checked; persist() }
+
+  return {
+    // Beim Öffnen der Ansicht: laufende Aufgabe behalten, sonst eine neue
+    open() { if (!P) start(); else render() },
+    debug: () => ({P, st, move: (f, t) => userMove(f, t), hint, solve: () => P && !P.done && P.chess.turn() === P.me && userMove(P.p.moves[P.idx].slice(0, 2), P.p.moves[P.idx].slice(2, 4))})
+  }
+}

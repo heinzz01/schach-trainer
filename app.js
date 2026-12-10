@@ -5,6 +5,7 @@ import {Arrows, ARROW_TYPE} from "./vendor/cm-chessboard/extensions/arrows/Arrow
 import {REPERTOIRES} from "./data/repertoire.js"
 import {buildTree, parseLine, toGerman} from "./data/tree.js"
 import {OPENINGS, GENERIC} from "./data/openings.js"
+import {initQuiz} from "./quiz/quiz.js"
 
 const $ = id => document.getElementById(id)
 const PIECE_NAME = {p: "Bauer", n: "Springer", b: "Läufer", r: "Turm", q: "Dame", k: "König"}
@@ -282,9 +283,52 @@ function statsHtml(id) {
 // ---------- Ansicht wechseln ----------
 function show(view) {
   peek.classList.add("hidden")
-  for (const v of ["viewHome", "viewRep", "viewPlay"]) $(v).classList.toggle("hidden", v !== view)
+  for (const v of ["viewHome", "viewRep", "viewPlay", "viewQuiz"]) $(v).classList.toggle("hidden", v !== view)
+  document.body.classList.toggle("im-spiel", view === "viewPlay")
+  moreToggle(false)
   window.scrollTo(0, 0)
 }
+
+// ---------- Handy: Brett randlos, Einstellungen hinter ⋯ (oben rechts) ----------
+// Auf schmalen Bildschirmen wandern die Einstellungen der Spielansicht in ein Menü, das ⋯ in der
+// Kopfzeile öffnet. Es sind dieselben Elemente (nur umgehängt), alle Funktionen bleiben gleich.
+// Sichtbar ist im Menü nur, was am alten Platz gerade auch sichtbar wäre.
+const HANDY = matchMedia("(max-width: 600px)")
+const MORE_ITEMS = [
+  ["gOppWrap", "freeControls"], ["skillWrap", "freeControls"], ["gFlip", "freeControls"],
+  ["gEdit", "freeControls"], ["gPhoto", "freeControls"],
+  ...[...document.querySelectorAll("#trainControls > .toggle, #freeHelp > .toggle, #gameBox > .toggle")]
+    .map(el => [el, el.parentElement.id]),
+].map(([el, home]) => {
+  el = typeof el === "string" ? $(el) : el
+  return {el, home: $(home), mark: el.parentElement.insertBefore(document.createComment("⋯"), el)}
+})
+function moreLayout() {
+  for (const it of MORE_ITEMS) {
+    if (HANDY.matches) $("moreBody").appendChild(it.el)
+    else it.mark.parentNode.insertBefore(it.el, it.mark.nextSibling)
+  }
+  if (!HANDY.matches) moreToggle(false)
+}
+function moreToggle(open = !document.body.classList.contains("mehr-offen")) {
+  if (open) {
+    let any = false
+    for (const it of MORE_ITEMS) {
+      const shown = !it.home.closest(".hidden") && !it.el.classList.contains("hidden")
+      it.el.classList.toggle("more-off", !shown)
+      any = any || shown
+    }
+    $("moreEmpty").classList.toggle("hidden", any)
+  }
+  document.body.classList.toggle("mehr-offen", open)
+}
+HANDY.addEventListener("change", moreLayout)
+moreLayout()
+$("moreBtn").onclick = e => { e.stopPropagation(); moreToggle() }
+$("moreShade").onclick = () => moreToggle(false)
+$("moreClose").onclick = () => moreToggle(false)
+// Ein Knopf im Menü (Brett drehen, Foto …) schließt es danach wieder
+$("moreBody").addEventListener("click", e => { if (e.target.closest("button")) setTimeout(() => moreToggle(false), 0) })
 function crumbs(parts) {
   $("crumbs").innerHTML = parts.map(([t, h]) => h ? `<a href="${h}">${t}</a>` : t).join(" › ")
 }
@@ -2262,9 +2306,23 @@ $("resetAll").onclick = () => {
   if (confirm("Wirklich den gesamten Lernfortschritt löschen?")) { progress = {}; save(PKEY, progress); renderHome() }
 }
 
+// Quiz (quiz/quiz.js): Aufgaben erst beim ersten Öffnen laden (data/quiz.js, gut 400 KB)
+let QZ = null
+async function startQuiz() {
+  show("viewQuiz")
+  crumbs([["Übersicht", "#"], ["Quiz"]])
+  if (!QZ) {
+    $("qStatus").textContent = "Aufgaben werden geladen …"
+    const {QUIZ} = await import("./data/quiz.js")
+    QZ = initQuiz({$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ})
+  }
+  QZ.open()
+}
+
 function route() {
   const h = location.hash.replace(/^#/, "")
   if (h === "spiel") return startGame()
+  if (h === "quiz") return startQuiz()
   if (h === "stellung") return startGame("stellung")
   const m = h.match(/^rep\/(\w+)/)
   const rep = m && findRep(m[1])
@@ -2276,6 +2334,7 @@ route()
 
 // Test-Haken: http://localhost:8765/?debug → window.__app.play() spielt den erwarteten Zug
 if (location.search.includes("debug")) {
+  window.__quiz = () => QZ && QZ.debug()
   window.__app = {S, board, expected, play: () => { const n = expected(); if (n && trainUserMove(n.san, n.to)) board.setPosition(S.chess.fen()) },
     wrong: san => trainUserMove(san, "a1"), sb: san => sandboxUserMove(san),
     free: san => { if (freeUserMove(san)) board.setPosition(S.chess.fen()) }}
