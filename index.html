@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Eröffnungs-Trainer</title>
+  <!-- Web-App auf dem iPhone-Home-Bildschirm (Teilen → Zum Home-Bildschirm) -->
+  <link rel="manifest" href="web/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="web/icon-180.png">
+  <link rel="icon" type="image/png" href="web/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Schach">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#262421">
+  <link rel="stylesheet" href="vendor/cm-chessboard-assets/chessboard.css">
+  <link rel="stylesheet" href="vendor/cm-chessboard-assets/extensions/markers/markers.css">
+  <link rel="stylesheet" href="vendor/cm-chessboard-assets/extensions/arrows/arrows.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#" class="brand" id="homeLink">♞ <span class="lang">Eröffnungs-</span>Trainer</a>
+    <nav id="crumbs"></nav>
+    <a href="#spiel" class="topnav">♟ <span class="lang">Freies </span>Spiel</a>
+    <a href="#stellung" class="topnav">📷 <span class="lang">Stellung </span>analysieren</a>
+  </header>
+
+  <!-- Startseite -->
+  <main id="viewHome" class="view">
+    <section class="intro">
+      <h1>Dein Eröffnungs-Repertoire</h1>
+      <p>Eine Eröffnung mit Weiß, zwei mit Schwarz – damit hast du auf fast alles, was Anfänger und Vereinsspieler spielen, eine vorbereitete Antwort. Jede Eröffnung besteht aus vielen Varianten: Der Computer spielt dir jede davon vor und prüft dich danach so lange, bis du sie sicher kannst.</p>
+    </section>
+    <a href="#spiel" class="play-cta">
+      <span class="cta-icon">♟</span>
+      <span><b>Freies Spiel</b><small>Zieh selbst: Der Trainer erkennt deine Eröffnung, zeigt den besten Zug für beide Seiten und führt dich direkt zum Lernen.</small></span>
+    </a>
+    <a href="#stellung" class="play-cta">
+      <span class="cta-icon">📷</span>
+      <span><b>Stellung analysieren</b><small>Foto vom Brett einlesen oder Figuren selbst aufstellen: Der Trainer zeigt die besten Züge, und du kannst die Stellung so oft durchspielen, wie du willst.</small></span>
+    </a>
+    <section id="repCards" class="cards"></section>
+    <section class="howto">
+      <h2>So lernst du am besten</h2>
+      <ol>
+        <li><b>Neue Variante lernen:</b> Die Variante wird dir Zug für Zug mit Erklärung gezeigt, danach spielst du sie selbst nach.</li>
+        <li><b>Wiederholen:</b> Der Computer wählt die Varianten, die du am schlechtesten kannst, und spielt sie gegen dich.</li>
+        <li><b>Gelernt</b> ist eine Variante, wenn du sie zweimal hintereinander fehlerfrei gespielt hast.</li>
+        <li>Am Ende jeder Variante kannst du gegen Stockfish <b>weiterspielen</b>, um die entstehende Stellung zu üben.</li>
+      </ol>
+      <button class="btn ghost small" id="resetAll">Fortschritt zurücksetzen</button>
+    </section>
+  </main>
+
+  <!-- Repertoire-Seite -->
+  <main id="viewRep" class="view hidden">
+    <section class="rep-head">
+      <div class="rep-board" id="repBoard"></div>
+      <div class="rep-text">
+        <div class="side-badge" id="repSide"></div>
+        <h1 id="repName"></h1>
+        <p id="repSummary"></p>
+        <button class="btn small hidden" id="repFlip"></button>
+      </div>
+      <div class="rep-progress">
+        <div class="ring" id="repRing"></div>
+      </div>
+    </section>
+    <section class="rep-grid">
+      <div class="panel">
+        <h2>Die Ideen</h2>
+        <ul id="repIdeas" class="ideas"></ul>
+        <div class="actions-col">
+          <button class="btn primary" id="btnLearnNew">▶ Neue Variante lernen</button>
+          <button class="btn" id="btnReview">🔁 Wiederholen (gesehene Varianten)</button>
+          <button class="btn" id="btnAll">🎲 Alle Varianten (Prüfung)</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Alle Varianten</h2>
+        <div id="repStages"></div>
+        <div class="pick-bar" id="pickBar">
+          <span id="pickInfo">Hake Varianten an, um eine eigene Auswahl zu üben.</span>
+          <span class="btn-row">
+            <button class="btn small ghost" id="pickClear">Leeren</button>
+            <button class="btn small primary" id="pickTrain">Auswahl üben</button>
+          </span>
+        </div>
+        <div id="lineList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Brett -->
+  <main id="viewPlay" class="view hidden">
+    <div class="play">
+      <div class="board-wrap">
+        <div class="mat-bar" id="matTop"></div>
+        <div id="board"></div>
+        <div class="mat-bar" id="matBottom"></div>
+        <div class="under-board">
+          <div id="demoControls" class="demo-controls hidden">
+            <button class="btn icon" id="dFirst" title="Anfang">⏮</button>
+            <button class="btn icon" id="dPrev" title="Zurück (←)">◀</button>
+            <button class="btn icon primary" id="dNext" title="Weiter (→)">▶</button>
+            <button class="btn icon" id="dLast" title="Ende">⏭</button>
+            <button class="btn" id="dAuto">Automatisch abspielen</button>
+            <button class="btn primary" id="dPlay" title="Ohne Vorführung direkt selbst ziehen – der Computer spielt die Gegenzüge">♟ Selbst spielen</button>
+          </div>
+          <div id="sbControls" class="demo-controls hidden">
+            <button class="btn icon" id="rFirst" title="Anfang">⏮</button>
+            <button class="btn icon" id="rPrev" title="Zurück (←)">◀</button>
+            <button class="btn icon primary" id="rNext" title="Weiter (→)">▶</button>
+            <button class="btn icon" id="rLast" title="Ende">⏭</button>
+            <button class="btn" id="rAuto">Automatisch abspielen</button>
+          </div>
+          <div id="histControls" class="demo-controls hist-controls hidden">
+            <button class="btn icon" id="hFirst" title="Zur Grundstellung">⏮</button>
+            <button class="btn icon" id="hPrev" title="Einen Zug zurück">◀</button>
+            <button class="btn icon" id="hNext" title="Einen Zug vor">▶</button>
+            <button class="btn icon" id="hLast" title="Zurück zur aktuellen Stellung">⏭</button>
+            <span class="hist-info" id="histInfo">Züge nachsehen – oder auf einen Zug in der Liste klicken</span>
+          </div>
+          <div id="freeControls" class="free-controls hidden">
+            <label id="gOppWrap" class="hidden">Gegner
+              <select id="gOpp">
+                <option value="">Ich ziehe für beide Seiten</option>
+                <option value="b">Computer spielt Schwarz</option>
+                <option value="w">Computer spielt Weiß</option>
+              </select>
+            </label>
+            <label id="skillWrap">Computer-Stärke
+              <input type="range" id="skill" min="0" max="20" value="3">
+              <span id="skillVal">3</span>
+            </label>
+            <button class="btn" id="fUndo">Zug zurück</button>
+            <button class="btn hidden" id="gFlip">Brett drehen</button>
+            <button class="btn hidden" id="gEdit" title="Figuren selbst aufs Brett stellen">✏️ Stellung aufbauen</button>
+            <button class="btn hidden" id="gPhoto" title="Foto eines echten Bretts einlesen (auch ⌘V zum Einfügen)">📷 Foto einlesen</button>
+            <input type="file" id="gPhotoInput" accept="image/*,.heic,.heif" hidden>
+          </div>
+        </div>
+      </div>
+
+      <aside class="side">
+        <div class="mode-row">
+          <span class="mode-label" id="modeLabel"></span>
+          <span class="you" id="youPlay"></span>
+        </div>
+        <h2 id="lineTitle"></h2>
+        <div class="cands" id="cands"></div>
+        <div class="round hidden" id="round" title="Fortschritt in dieser Übungsrunde">
+          <div class="round-text" id="roundText"></div>
+          <div class="bar"><div id="roundBar"></div></div>
+          <div class="stages-legend" id="roundStages" title="Lernstand der Varianten in dieser Auswahl"></div>
+        </div>
+
+        <div id="gameBox" class="game-box hidden">
+          <div class="gb-title">Eröffnung</div>
+          <div id="opBox"></div>
+          <div class="gb-title">Beste Züge</div>
+          <div id="bestBox"></div>
+          <label class="toggle"><input type="checkbox" id="gArrows"> Als Pfeile auf dem Brett zeigen</label>
+        </div>
+
+        <div id="editBox" class="edit-box hidden">
+          <div class="gb-title">Stellung aufbauen</div>
+          <div id="editPhoto" class="edit-photo hidden"></div>
+          <div id="editInfo" class="edit-info"></div>
+          <div class="edit-palette" id="editPalette"></div>
+          <div class="edit-row"><span>Am Zug:</span>
+            <span class="seg" id="editTurn"><button data-turn="w">Weiß</button><button data-turn="b">Schwarz</button></span>
+          </div>
+          <div class="btn-row wrap">
+            <button class="btn small" id="editStart">Grundstellung</button>
+            <button class="btn small" id="editClear">Brett leeren</button>
+            <button class="btn small" id="editFlip">Brett drehen</button>
+          </div>
+          <div id="editErr" class="wish-msg bad"></div>
+          <div class="btn-row wrap">
+            <button class="btn primary" id="editDone">✓ Fertig – analysieren</button>
+            <button class="btn ghost" id="editCancel">Abbrechen</button>
+          </div>
+        </div>
+
+        <div class="status" id="status"></div>
+        <div class="note" id="note"></div>
+        <div class="hint hidden" id="hint"></div>
+        <div class="why-box hidden" id="whyBox"></div>
+
+        <div id="wrongBox" class="wrong-box hidden">
+          <div class="wb-title">So bewertet der Computer die Stellung</div>
+          <div id="wrongEval" class="wb-rows">Der Computer rechnet …</div>
+          <div id="wbVerdict" class="wb-verdict"></div>
+          <div class="btn-row wrap">
+            <button class="btn" id="btnWhy">▶ Zeig mir, warum</button>
+            <button class="btn" id="btnTry">Ich probier's selbst</button>
+          </div>
+          <div class="wb-foot">Die Zahl ist der Vorteil in Bauern: + gut für dich, − gut für den Gegner.</div>
+        </div>
+
+        <div id="sandbox" class="sandbox hidden">
+          <div class="sb-title" id="sbTitle"></div>
+          <div class="sb-eval" id="sbEval"></div>
+          <div class="btn-row wrap" id="sbButtons"></div>
+        </div>
+
+        <div id="trainControls" class="train-controls">
+          <div class="btn-row">
+            <button class="btn" id="btnTip">💡 Tipp</button>
+            <button class="btn" id="btnShow">➜ Zug zeigen</button>
+          </div>
+          <button class="btn" id="btnWhatIf" title="Den letzten Zug des Computers zurücknehmen und selbst ziehen (Taste ←)">↶ Gegnerzug zurücknehmen und selbst ziehen</button>
+          <label class="toggle"><input type="checkbox" id="autoTip"> Tipps automatisch anzeigen</label>
+          <label class="toggle"><input type="checkbox" id="autoArrow"> Empfohlenen Zug immer als Pfeil zeigen</label>
+        </div>
+
+        <div id="freeHelp" class="train-controls hidden">
+          <div class="btn-row">
+            <button class="btn" id="fTip">💡 Tipp</button>
+            <button class="btn" id="fShow">➜ Besten Zug zeigen</button>
+          </div>
+          <label class="toggle"><input type="checkbox" id="fAuto"> Besten Zug immer anzeigen</label>
+          <label class="toggle"><input type="checkbox" id="fFeedback"> Meine Züge bewerten</label>
+        </div>
+
+        <div id="finish" class="finish hidden">
+          <div class="finish-title" id="finishTitle"></div>
+          <div class="finish-text" id="finishText"></div>
+          <div class="btn-row wrap">
+            <button class="btn primary" id="btnNext">Nächste Variante</button>
+            <button class="btn" id="btnAgain">Nochmal</button>
+            <button class="btn" id="btnFree">Weiterspielen gegen Computer</button>
+          </div>
+        </div>
+
+        <div class="moves" id="moves"></div>
+
+        <div class="btn-row wrap bottom">
+          <button class="btn small" id="btnRestart">Neu starten</button>
+          <button class="btn small" id="btnBack">Zur Übersicht</button>
+          <button class="btn small primary" id="btnSkip">Nächste Variante ▶</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Wunschliste: Verbesserungen notieren, Claude setzt sie später um -->
+  <button class="wish-btn" id="wishBtn" title="Verbesserung notieren (W)">💡 Idee <span class="wish-count hidden" id="wishCount"></span></button>
+  <div class="wish-panel hidden" id="wishPanel" role="dialog" aria-label="Verbesserung notieren">
+    <div class="wish-head"><b>Verbesserung notieren</b><button class="btn ghost small" id="wishClose" aria-label="Schließen">✕</button></div>
+    <!-- Nur in der Web-App auf dem iPhone: Zugang vom Mac einfügen -->
+    <div class="pair-box hidden" id="pairBox">
+      <b>iPhone mit dem Mac verbinden</b>
+      <p>Damit Wünsche und Fotos auch vom iPhone aus gehen: Auf dem Mac in der Schach-App „💡 Idee“ öffnen und unten „📱 iPhone verbinden“ klicken. Dann hier einfügen.</p>
+      <div class="btn-row wrap"><button class="btn primary" id="pairPaste">Einfügen</button></div>
+      <textarea id="pairText" rows="2" placeholder="… oder den Code hier hineintippen und „Einsetzen“ wählen"></textarea>
+      <div class="btn-row wrap"><button class="btn small" id="pairOk">Code übernehmen</button></div>
+      <div class="wish-msg bad" id="pairMsg"></div>
+    </div>
+    <textarea id="wishText" rows="4" placeholder="Was soll besser werden? Zum Beispiel: Die Pfeile sollen dünner sein."></textarea>
+    <label class="toggle"><input type="checkbox" id="wishCtx" checked> <span>Ansicht mitschicken: <span id="wishCtxLabel" class="muted"></span></span></label>
+    <div class="btn-row wrap"><button class="btn" id="wishSave">Speichern</button><button class="btn primary" id="wishSend" title="Speichern und gleich an Claude übergeben (⌘ + ⇧ + Enter)">🚀 Speichern und an Claude schicken</button><span class="muted wish-keys">⌘ + Enter speichert · mit ⇧ auch schicken</span></div>
+    <div id="wishMsg" class="wish-msg"></div>
+    <div id="wishList" class="wish-list"></div>
+    <button class="btn primary" id="wishPush">🚀 An Claude übergeben</button>
+    <div class="wish-foot">Entwürfe sammeln, dann „An Claude übergeben“: Claude schaut einmal täglich (gegen 6 Uhr) nach, setzt die übergebenen Wünsche um und hakt sie hier ab. Bei Unklarem kommt eine Rückfrage. Sofort geht es mit „Update die Schach-App“ im Chat.
+      <div id="wishRun" class="wish-run"></div>
+      <button class="btn ghost small hidden" id="pairCopy" title="Zugang für die Web-App auf dem iPhone in die Zwischenablage kopieren">📱 iPhone verbinden</button>
+      <button class="btn ghost small hidden" id="pairAgain">Verbindung zum Mac neu einrichten</button></div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
