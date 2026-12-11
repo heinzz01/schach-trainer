@@ -626,3 +626,5 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* erlaubt S
 .qm-bilanz b.plus { color: #81b64c; }
 .qm-bilanz b.minus { color: #e0544a; }
 @media (max-width: 600px) { .q-mat { padding: 6px 12px 2px; } }
+.update-hinweis { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 300;
+  background: #81b64c; color: #fff; font-weight: 800; padding: 8px 16px; border-radius: 99px; box-shadow: 0 4px 16px rgba(0,0,0,.4); }

@@ -2352,6 +2352,7 @@ async function startQuiz() {
   if (!QZ) {
     $("qStatus").textContent = "Aufgaben werden geladen …"
     const {QUIZ} = await import("./data/quiz.js")
+    appStand().then(s => { $("qStand").textContent = "Stand der App: " + s })
     QZ = initQuiz({$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik, haptikJetzt, iosVersion, PIECE_SPRITE})
   }
   QZ.open()
@@ -2637,7 +2638,33 @@ $("pairCopy").onclick = async () => {
 }
 pairRender()
 wishLoad()
-if (WEB && "serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {})
+// Updates (HP, 11.12.2026: sah auf dem iPhone noch eine alte Version): Bei jedem Öffnen der App fragt sie nach einer
+// neuen sw.js. Jede Veröffentlichung ändert deren Speichernamen, dann lädt der neue Offline-Speicher alle Dateien frisch,
+// übernimmt und die Seite startet einmal neu.
+if (WEB && "serviceWorker" in navigator && isSecureContext) {
+  let gesteuert = !!navigator.serviceWorker.controller, neuGeladen = false
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!gesteuert) { gesteuert = true; return } // allererster Start: nichts neu laden
+    if (neuGeladen) return
+    neuGeladen = true
+    const t = document.createElement("div")
+    t.className = "update-hinweis"
+    t.textContent = "Neue Version, wird geladen …"
+    document.body.appendChild(t)
+    setTimeout(() => location.reload(), 700)
+  })
+  navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(reg => {
+    const pruefen = () => reg.update().catch(() => {})
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pruefen() })
+    pruefen()
+  }).catch(() => {})
+}
+// Stand der App (aus dem Namen des Offline-Speichers, den das Veröffentlichen setzt), steht in den Quiz-Einstellungen
+async function appStand() {
+  if (!WEB || !("caches" in window)) return "Mac"
+  const k = (await caches.keys()).filter(n => /^schach-\d{14}$/.test(n)).sort().pop()
+  return k ? `${k.slice(13, 15)}.${k.slice(11, 13)}. ${k.slice(15, 17)}:${k.slice(17, 19)}` : "unbekannt"
+}
 // iPhone: kein Zoomen (Wunsch HP, 11.12.2026). Safari übergeht user-scalable=no, darum die Zwei-Finger-Geste selbst abfangen.
 if (WEB) {
   for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(t, e => e.preventDefault(), {passive: false})
