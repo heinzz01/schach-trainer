@@ -30,7 +30,7 @@ const HERZ = (voll) => `<svg viewBox="0 0 24 24" class="herz${voll ? "" : " leer
 const FARBE = {w: "Weiß", b: "Schwarz"}
 
 export function initQuiz(d) {
-  const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ} = d
+  const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik = () => {}} = d
   const st = Object.assign({rating: 1000, n: 0, solved: 0, streak: 0, best: 0, stufe: "schwer", laenge: "gemischt", hard: false, seen: [], hist: []}, load(QKEY, {}))
   const persist = () => save(QKEY, st)
   const ALL = QUIZ.map(s => {
@@ -68,6 +68,7 @@ export function initQuiz(d) {
     P = {p, chess, me, idx: 0, hearts: 5, hintStep: 0, failed: false, rated: nochmal, done: false, busy: true, delta: null, nochmal}
     board.disableMoveInput()
     clearHelpers()
+    fokus(true)
     board.setOrientation(me === "w" ? COLOR.white : COLOR.black)
     board.setPosition(p.fen, false)
     setStatus(`${FARBE[chess.turn()]} zieht …`)
@@ -111,6 +112,7 @@ export function initQuiz(d) {
   function userMove(from, to) {
     const exp = P.p.moves[P.idx]
     if (!P.chess.moves({square: from, verbose: true}).some(m => m.to === to)) return false
+    haptik()
     // Umwandlung: die erwartete Figur nehmen, sonst Dame
     const promo = exp.startsWith(from + to) && exp[4] ? exp[4] : "q"
     const mv = P.chess.move({from, to, promotion: promo})
@@ -180,6 +182,7 @@ export function initQuiz(d) {
     P.delta = delta
   }
   function solved() {
+    konfetti()
     P.done = true
     board.disableMoveInput()
     if (!P.rated) rate(true)
@@ -230,6 +233,45 @@ export function initQuiz(d) {
     render()
   }
 
+  // Konfetti, wenn eine Aufgabe gelöst ist (Wunsch HP, 11.12.2026): eigene kleine Leinwand, nach 2,5 s wieder weg
+  function konfetti() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const c = document.createElement("canvas"), dpr = window.devicePixelRatio || 1
+    const W = innerWidth, H = innerHeight
+    c.className = "konfetti"
+    c.width = W * dpr
+    c.height = H * dpr
+    document.body.appendChild(c)
+    const g = c.getContext("2d")
+    g.scale(dpr, dpr)
+    const FARBEN = ["#81b64c", "#f5c542", "#e0544a", "#4aa3df", "#ffffff", "#b57edc"]
+    const r = $("quizBoard").getBoundingClientRect()
+    const teile = Array.from({length: 140}, (_, i) => ({
+      x: r.left + r.width * (0.2 + 0.6 * Math.random()), y: r.top + r.height * 0.55,
+      vx: (Math.random() - 0.5) * 9, vy: -(6 + Math.random() * 9),
+      w: 5 + Math.random() * 6, h: 8 + Math.random() * 8, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4,
+      f: FARBEN[i % FARBEN.length]
+    }))
+    const t0 = performance.now()
+    const schritt = t => {
+      const dt = t - t0
+      g.clearRect(0, 0, W, H)
+      for (const p of teile) {
+        p.vy += 0.32; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.a += p.va
+        g.save()
+        g.globalAlpha = Math.max(0, 1 - Math.max(0, dt - 1700) / 800)
+        g.translate(p.x, p.y)
+        g.rotate(p.a)
+        g.fillStyle = p.f
+        g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.a * 2)))
+        g.restore()
+      }
+      if (dt < 2500) requestAnimationFrame(schritt)
+      else c.remove()
+    }
+    requestAnimationFrame(schritt)
+  }
+
   // ---------- Anzeige ----------
   function lastMove(from, to) {
     board.removeMarkers(MK.last)
@@ -278,6 +320,49 @@ export function initQuiz(d) {
       `<span class="qh ${h.ok ? "ok" : "no"}" title="Aufgabe ${h.r}: ${h.ok ? "gelöst" : "nicht gelöst"} (${h.d >= 0 ? "+" : ""}${h.d})">${h.r}</span>`).join("")
   }
 
+  // ---------- Fokus auf dem Handy (Wunsch HP, 11.12.2026) ----------
+  // Auf schmalen Bildschirmen zeigt das Quiz nur Brett, Knöpfe und Rückmeldung, die Seite steht still.
+  // Wer zweimal kurz hintereinander nach oben wischt (oder auf den Griff unten tippt), kommt an Wertung und
+  // Einstellungen. Zurück nach oben gescrollt oder bei der nächsten Aufgabe ist der Fokus wieder an.
+  const HANDY = matchMedia("(max-width: 600px)")
+  let wisch = null, ersterWisch = 0, scharf = false
+  function fokus(an) {
+    if (an && !HANDY.matches) an = false
+    document.body.classList.toggle("quiz-fokus", an)
+    $("qFokusText").textContent = "Zweimal hochwischen für Einstellungen"
+    ersterWisch = 0
+    scharf = false
+    if (an) window.scrollTo(0, 0)
+  }
+  function fokusVerlassen() {
+    document.body.classList.remove("quiz-fokus")
+    ersterWisch = 0
+    requestAnimationFrame(() => window.scrollTo({top: Math.max(0, $("viewQuiz").querySelector(".side").offsetTop - 70), behavior: "smooth"}))
+  }
+  const imFokus = () => document.body.classList.contains("quiz-fokus") && document.body.classList.contains("im-quiz")
+  document.addEventListener("touchstart", e => {
+    if (!imFokus() || e.touches.length !== 1 || e.target.closest("#quizBoard, .wish-panel, .more-sheet")) { wisch = null; return }
+    wisch = {y: e.touches[0].clientY, t: Date.now()}
+  }, {passive: true})
+  document.addEventListener("touchmove", e => { if (imFokus()) e.preventDefault() }, {passive: false})
+  document.addEventListener("touchend", e => {
+    if (!wisch || !imFokus()) return
+    const dy = wisch.y - e.changedTouches[0].clientY, dt = Date.now() - wisch.t
+    wisch = null
+    if (dy < 40 || dt > 900) return
+    if (Date.now() - ersterWisch < 2000) return fokusVerlassen()
+    ersterWisch = Date.now()
+    $("qFokusText").textContent = "Noch einmal wischen"
+    setTimeout(() => { if (Date.now() - ersterWisch >= 2000 && imFokus()) $("qFokusText").textContent = "Zweimal hochwischen für Einstellungen" }, 2100)
+  })
+  $("qFokus").onclick = fokusVerlassen
+  window.addEventListener("scroll", () => {
+    if (!document.body.classList.contains("im-quiz") || document.body.classList.contains("quiz-fokus") || !HANDY.matches) return
+    if (window.scrollY > 60) scharf = true
+    else if (scharf && window.scrollY <= 2) fokus(true)
+  }, {passive: true})
+  HANDY.addEventListener("change", () => fokus(HANDY.matches))
+
   // ---------- Knöpfe ----------
   $("qHint").onclick = hint
   $("qSolution").onclick = solution
@@ -289,7 +374,7 @@ export function initQuiz(d) {
 
   return {
     // Beim Öffnen der Ansicht: laufende Aufgabe behalten, sonst eine neue
-    open() { if (!P) start(); else render() },
-    debug: () => ({P, st, move: (f, t) => userMove(f, t), hint, solve: () => P && !P.done && P.chess.turn() === P.me && userMove(P.p.moves[P.idx].slice(0, 2), P.p.moves[P.idx].slice(2, 4))})
+    open() { if (!P) start(); else { render(); fokus(true) } },
+    debug: () => ({P, st, fokus, fokusVerlassen, move: (f, t) => userMove(f, t), hint, solve: () => P && !P.done && P.chess.turn() === P.me && userMove(P.p.moves[P.idx].slice(0, 2), P.p.moves[P.idx].slice(2, 4))})
   }
 }

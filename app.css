@@ -568,3 +568,22 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* erlaubt S
   /* Safari zoomt beim Antippen eines Feldes unter 16 px automatisch hinein */
   textarea, input, select, .pair-box textarea { font-size: 16px; }
 }
+
+/* ---------- Quiz: Konfetti und Fokus auf dem Handy (Wunsch HP, 11.12.2026) ---------- */
+.konfetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 200; }
+.fokus-griff { display: none; }
+@media (max-width: 600px) {
+  html:has(body.im-quiz.quiz-fokus), body.im-quiz.quiz-fokus { overflow: hidden; overscroll-behavior: none; }
+  /* Im Fokus bleibt von der Seitenleiste nur die Rückmeldung (richtig, falsch, Coach, gelöst, Themen) */
+  body.im-quiz.quiz-fokus #viewQuiz .side > :not(#qStatus):not(#qNote):not(#qThemes) { display: none; }
+  body.im-quiz.quiz-fokus #viewQuiz .side { background: none; border: 0; padding: 0 0 70px; }
+  body.im-quiz.quiz-fokus .fokus-griff {
+    display: flex; align-items: center; gap: 6px;
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 30;
+    background: rgba(38, 36, 33, .92); color: var(--muted, #aaa); border: 1px solid var(--surface-3, #444);
+    border-radius: 99px; padding: 6px 12px; font: 600 12px/1.2 inherit; white-space: nowrap;
+  }
+  .fokus-griff svg { width: 16px; height: 16px; }
+  /* Der Ideen-Knopf rückt im Fokus nach oben, damit er den Griff nicht verdeckt */
+  body.im-quiz.quiz-fokus .wish-btn { bottom: calc(56px + env(safe-area-inset-bottom)); }
+}

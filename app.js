@@ -285,6 +285,7 @@ function show(view) {
   peek.classList.add("hidden")
   for (const v of ["viewHome", "viewRep", "viewPlay", "viewQuiz"]) $(v).classList.toggle("hidden", v !== view)
   document.body.classList.toggle("im-spiel", view === "viewPlay")
+  document.body.classList.toggle("im-quiz", view === "viewQuiz")
   moreToggle(false)
   window.scrollTo(0, 0)
 }
@@ -881,6 +882,7 @@ function onInput(ev) {
     const options = cur().moves({square: ev.squareFrom, verbose: true}).filter(m => m.to === ev.squareTo)
     if (!options.length) return false
     const san = (options.find(m => m.promotion === "q") || options[0]).san
+    haptik()
     return submitMove(san, ev.squareTo)
   }
   if (ev.type === INPUT_EVENT_TYPE.moveInputFinished && ev.legalMove) {
@@ -889,6 +891,25 @@ function onInput(ev) {
   }
 }
 const cur = () => S.mode === "sandbox" ? S.sb.chess : S.chess
+
+// Kurze Vibration beim Ziehen (Wunsch HP, 11.12.2026), nur in der iPhone-Web-App.
+// Android kann navigator.vibrate. Safari auf dem iPhone kann das nicht, quittiert aber ab iOS 18 das Umschalten
+// eines Schalters (<input switch>) mit einem Tick. Muss im selben Tipp/Loslassen passieren, sonst bleibt es still.
+function haptik() {
+  if (!WEB) return
+  if (navigator.vibrate) { navigator.vibrate(12); return }
+  const l = document.createElement("label")
+  l.ariaHidden = "true"
+  l.style.display = "none"
+  const i = document.createElement("input")
+  i.type = "checkbox"
+  i.setAttribute("switch", "")
+  l.appendChild(i)
+  document.head.appendChild(l)
+  l.click()
+  l.remove()
+}
+
 function submitMove(san, to) {
   if (S.mode === "sandbox") return sandboxUserMove(san)
   if (S.mode === "game") return gameUserMove(san)
@@ -2314,7 +2335,7 @@ async function startQuiz() {
   if (!QZ) {
     $("qStatus").textContent = "Aufgaben werden geladen …"
     const {QUIZ} = await import("./data/quiz.js")
-    QZ = initQuiz({$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ})
+    QZ = initQuiz({$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik})
   }
   QZ.open()
 }
