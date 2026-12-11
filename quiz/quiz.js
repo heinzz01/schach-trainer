@@ -34,7 +34,7 @@ const HERZ = (voll) => `<svg viewBox="0 0 24 24" class="herz${voll ? "" : " leer
 const FARBE = {w: "Weiß", b: "Schwarz"}
 
 export function initQuiz(d) {
-  const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik = () => {}} = d
+  const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik = () => {}, haptikJetzt = () => {}, iosVersion = () => null} = d
   const st = Object.assign({rating: 1000, n: 0, solved: 0, streak: 0, best: 0, stufe: "schwer", laenge: "gemischt", hard: false, seen: [], hist: []}, load(QKEY, {}))
   const persist = () => save(QKEY, st)
   // Wer schon gespielt hat (vor der Umstellung am 11.12.2026), startet halb eingependelt
@@ -149,10 +149,10 @@ export function initQuiz(d) {
   }
   function wrong(mv, fenNachZug) {
     P.hearts = Math.max(0, P.hearts - 1)
-    fail()
+    const d = fail()
     board.removeMarkers(MK.wrong)
     board.addMarker(MK.wrong, mv.to)
-    setStatus(`${de(mv.san)} ist nicht der beste Zug.`, "bad")
+    setStatus(`${de(mv.san)} ist nicht der beste Zug. Ein Herz weg.${abzug(d)}`, "bad")
     $("qNote").textContent = P.hearts ? "" : "Keine Herzen mehr – du kannst trotzdem weitersuchen oder dir die Lösung zeigen lassen."
     render()
     if (st.hard) return
@@ -170,16 +170,34 @@ export function initQuiz(d) {
       $("qNote").textContent = t + (P.hearts ? "" : " Keine Herzen mehr – du kannst trotzdem weitersuchen.")
     })
   }
-  function fail() { if (!P.rated) rate(false); P.failed = true }
+  // Gibt die Wertungsänderung zurück, wenn dieser Fehler die Aufgabe gerade als nicht gelöst wertet, sonst null
+  // (nur der erste Fehler oder Hinweis kostet Punkte, danach zählt die Aufgabe schon als nicht gelöst)
+  function fail() { let d = null; if (!P.rated) { rate(false); d = P.delta; pop(d) } P.failed = true; return d }
+  // Unsicherheit inklusive Pause seit der letzten Aufgabe (macht die Wertung wieder unsicherer)
+  const rdJetzt = () => st.zuletzt ? Math.min(RD_MAX, Math.sqrt(st.rd ** 2 + RD_PRO_TAG ** 2 * Math.max(0, (Date.now() - st.zuletzt) / 864e5))) : st.rd
+  // Was Lösen (ok) bzw. ein Fehler bei dieser Aufgabe an Wertung bringt, ohne etwas zu verändern
+  function wertDelta(ok) {
+    const erwartet = 1 / (1 + 10 ** ((P.p.rating - st.rating) / 400))
+    const k = Math.min(100, Math.max(16, rdJetzt() / 3.5)) // rd 350 → 100, 250 → 71, 150 → 43, 60 → 17
+    return Math.round(k * ((ok ? 1 : 0) - erwartet))
+  }
+  const fmt = d => (d > 0 ? "+" : d < 0 ? "−" : "±") + Math.abs(d)
+  // Text zum Abzug nach einem Fehler oder Hinweis
+  const abzug = d => P.nochmal ? "" : d != null ? ` Wertung ${fmt(d)}.` : " Kein weiterer Abzug, die Aufgabe zählt schon als nicht gelöst."
+  // Große Zahl über dem Brett, wenn sich die Wertung ändert (Wunsch HP, 11.12.2026: „offensichtlicher zeigen“)
+  function pop(d) {
+    if (d == null || P.nochmal) return
+    const el = document.createElement("div")
+    el.className = "q-pop " + (d >= 0 ? "plus" : "minus")
+    el.textContent = fmt(d)
+    $("quizBoard").parentElement.appendChild(el)
+    setTimeout(() => el.remove(), 2000)
+  }
   function rate(ok) {
     const p = P.p
-    const erwartet = 1 / (1 + 10 ** ((p.rating - st.rating) / 400))
-    // Pause seit der letzten Aufgabe macht die Wertung wieder unsicherer
-    if (st.zuletzt) st.rd = Math.min(RD_MAX, Math.sqrt(st.rd ** 2 + RD_PRO_TAG ** 2 * Math.max(0, (Date.now() - st.zuletzt) / 864e5)))
-    const k = Math.min(100, Math.max(16, st.rd / 3.5)) // rd 350 → 100, 250 → 71, 150 → 43, 60 → 17
-    st.rd = Math.max(RD_MIN, st.rd * 0.95) // nach rund 20 Aufgaben halb, nach gut 35 ganz eingependelt
+    const delta = wertDelta(ok)
+    st.rd = Math.max(RD_MIN, rdJetzt() * 0.95) // nach rund 20 Aufgaben halb, nach gut 35 ganz eingependelt
     st.zuletzt = Date.now()
-    const delta = Math.round(k * ((ok ? 1 : 0) - erwartet))
     st.rating += delta
     st.n++
     if (ok) { st.solved++; st.streak++ } else st.streak = 0
@@ -196,7 +214,7 @@ export function initQuiz(d) {
     konfetti()
     P.done = true
     board.disableMoveInput()
-    if (!P.rated) rate(true)
+    if (!P.rated) { rate(true); pop(P.delta) }
     const d = P.delta
     if (P.nochmal) setStatus("Gelöst! (Wiederholung, zählt nicht für die Wertung)", "good")
     else if (!P.failed) setStatus(`Gelöst! Wertung ${d >= 0 ? "+" : ""}${d}`, "good")
@@ -212,16 +230,16 @@ export function initQuiz(d) {
     if (P.ansicht != null) zurueckLive()
     const exp = P.p.moves[P.idx]
     P.hearts = Math.max(0, P.hearts - 1)
-    fail()
+    const d = fail()
     if (P.hintStep === 0) {
       board.removeMarkers(MK.tip)
       board.addMarker(MK.tip, exp.slice(0, 2))
-      setStatus("Hinweis: Mit dieser Figur geht es weiter.")
+      setStatus(`Hinweis: Mit dieser Figur geht es weiter. Ein Herz weg.${abzug(d)}`)
       P.hintStep = 1
     } else {
       board.removeArrows()
       board.addArrow(ARROW_TYPE.default, exp.slice(0, 2), exp.slice(2, 4))
-      setStatus("Hinweis: Das ist der Zug.")
+      setStatus(`Hinweis: Das ist der Zug. Ein Herz weg.${abzug(d)}`)
       P.hintStep = 2
     }
     render()
@@ -407,7 +425,7 @@ export function initQuiz(d) {
   function render() {
     $("qRating").textContent = st.rating
     const d = P && P.delta
-    $("qDelta").textContent = d == null || (P && P.nochmal) ? "" : (d >= 0 ? "+" : "") + d
+    $("qDelta").textContent = d == null || (P && P.nochmal) ? "" : fmt(d)
     $("qDelta").className = "qr-delta " + (d > 0 ? "plus" : d < 0 ? "minus" : "")
     if (P) {
       $("qWho").innerHTML = `<span class="dot ${P.me}"></span>Du spielst ${FARBE[P.me]}`
@@ -425,7 +443,12 @@ export function initQuiz(d) {
     $("qNext").classList.toggle("hidden", !done)
     $("qRetry").classList.toggle("hidden", !done)
     $("qPlayOn").classList.toggle("hidden", !done || !!P.weiter || P.chess.isGameOver())
-    $("qHint").textContent = P && P.hintStep === 1 ? "Zug zeigen" : "Hinweis"
+    // Kosten vorher anzeigen (Wunsch HP): solange die Aufgabe noch nicht gewertet ist, steht der Abzug am Knopf
+    const kosten = P && !P.rated && !P.done && P.p ? `<small class="q-kosten">${fmt(wertDelta(false))}</small>` : ""
+    $("qHint").innerHTML = (P && P.hintStep === 1 ? "Zug zeigen" : "Hinweis") + kosten
+    $("qSolution").innerHTML = `Lösung<span class="q-lang"> zeigen</span>${kosten}`
+    // Wertung oben neben den Herzen, mit der Änderung dieser Aufgabe
+    $("qWertTop").innerHTML = `${st.rating}` + (d == null || (P && P.nochmal) ? "" : ` <b class="${d >= 0 ? "plus" : "minus"}">${fmt(d)}</b>`)
     $("qStufe").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.stufe === st.stufe))
     $("qLaenge").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.laenge === st.laenge))
     $("qHard").checked = st.hard
@@ -498,6 +521,16 @@ export function initQuiz(d) {
   $("qStufe").onclick = e => { const b = e.target.closest("[data-stufe]"); if (b) { st.stufe = b.dataset.stufe; persist(); render() } }
   $("qLaenge").onclick = e => { const b = e.target.closest("[data-laenge]"); if (b) { st.laenge = b.dataset.laenge; persist(); render() } }
   $("qHard").onchange = e => { st.hard = e.target.checked; persist() }
+  // Vibration testen: direkt im Antippen auslösen, dann ist klar, ob es am iPhone oder an den Zügen liegt
+  $("qHaptik").onclick = () => {
+    if (navigator.vibrate) navigator.vibrate(30)
+    else haptikJetzt()
+    const v = iosVersion()
+    $("qHaptikInfo").textContent = navigator.vibrate ? "Das Handy sollte kurz vibriert haben."
+      : v == null ? "Vibration gibt es nur auf dem iPhone (ab iOS 18) und auf Android."
+      : v < 18 ? `Dein iPhone hat iOS ${v}. Safari kann erst ab iOS 18 vibrieren, ein Update würde es freischalten.`
+      : `iOS ${v}: Du solltest einen kurzen Tick gespürt haben. Falls nicht: Settings → Sounds & Haptics → System Haptics einschalten und bei Haptics nicht „Don't Play in Silent Mode“ wählen.`
+  }
 
   return {
     // Beim Öffnen der Ansicht: laufende Aufgabe behalten, sonst eine neue

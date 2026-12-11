@@ -112,12 +112,12 @@
   <main id="viewQuiz" class="view spielansicht hidden">
     <div class="play">
       <div class="board-wrap">
-        <div class="mat-bar quiz-top"><span class="mat-name" id="qWho"></span><span class="herzen" id="qHearts" title="Herzen: Ein falscher Zug oder ein Hinweis kostet eins"></span></div>
+        <div class="mat-bar quiz-top"><span class="mat-name" id="qWho"></span><span class="q-wert" id="qWertTop" title="Deine Quiz-Wertung und was diese Aufgabe gebracht hat"></span><span class="herzen" id="qHearts" title="Herzen: Ein falscher Zug oder ein Hinweis kostet eins"></span></div>
         <div id="quizBoard" class="quiz-board"></div>
         <div class="under-board">
           <div class="demo-controls">
             <button class="btn" id="qHint">Hinweis</button>
-            <button class="btn" id="qSolution">Lösung zeigen</button>
+            <button class="btn" id="qSolution">Lösung<span class="q-lang"> zeigen</span></button>
             <button class="btn primary hidden" id="qNext">Nächste<span class="q-lang"> Aufgabe</span></button>
             <button class="btn hidden" id="qPlayOn" title="Die Stellung gegen Stockfish zu Ende spielen (zählt nicht für die Wertung)">Weiterspielen</button>
             <button class="btn hidden" id="qRetry">Nochmal</button>
@@ -138,6 +138,7 @@
         <div class="gb-title">Länge</div>
         <span class="seg" id="qLaenge"><button data-laenge="gemischt">Gemischt (1–5 Züge)</button><button data-laenge="lang">Lang (3–5)</button></span>
         <label class="toggle"><input type="checkbox" id="qHard"> Ohne Coach-Tipps bei falschen Zügen</label>
+        <div class="q-haptik"><button class="btn" id="qHaptik" type="button">Vibration testen</button><span class="muted small" id="qHaptikInfo"></span></div>
         <div class="gb-title">Bisher</div>
         <div class="quiz-stats" id="qStats"></div>
         <div class="quiz-hist" id="qHist"></div>

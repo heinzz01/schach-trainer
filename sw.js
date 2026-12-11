@@ -1,7 +1,7 @@
 // Offline-Speicher der iPhone-Web-App (nur dort aktiv, auf dem Mac nicht registriert, siehe app.js „Mac oder iPhone“).
 // App-Dateien: erst aus dem Netz (damit Änderungen ankommen), ohne Netz aus dem Speicher.
 // vendor/ (Brett, Stockfish, 7 MB): aus dem Speicher, nur beim ersten Mal aus dem Netz.
-const CACHE = "schach-20261211194837"
+const CACHE = "schach-20261211195506"
 const VORAB = ["./", "index.html", "app.js", "app.css", "data/repertoire.js", "data/openings.js", "data/tree.js", "data/quiz.js", "quiz/quiz.js",
   "vendor/chess.js", "vendor/stockfish/stockfish-18-lite-single.js", "vendor/stockfish/stockfish-18-lite-single.wasm"]
 

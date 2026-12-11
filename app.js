@@ -894,21 +894,38 @@ const cur = () => S.mode === "sandbox" ? S.sb.chess : S.chess
 
 // Kurze Vibration beim Ziehen (Wunsch HP, 11.12.2026), nur in der iPhone-Web-App.
 // Android kann navigator.vibrate. Safari auf dem iPhone kann das nicht, quittiert aber ab iOS 18 das Umschalten
-// eines Schalters (<input switch>) mit einem Tick. Muss im selben Tipp/Loslassen passieren, sonst bleibt es still.
+// eines Schalters (<input switch>) mit einem Tick. Das klappt nur beim Loslassen des Fingers (touchend), nicht beim
+// Aufsetzen. Das Brett führt Tipp-Tipp-Züge aber schon beim Aufsetzen aus, darum wird der Tick dann aufs
+// Loslassen verschoben.
+let haptikSchalter = null
+function haptikJetzt() {
+  if (!haptikSchalter) {
+    haptikSchalter = document.createElement("label")
+    haptikSchalter.ariaHidden = "true"
+    haptikSchalter.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none"
+    const i = document.createElement("input")
+    i.type = "checkbox"
+    i.setAttribute("switch", "")
+    i.tabIndex = -1
+    haptikSchalter.appendChild(i)
+    haptikSchalter.addEventListener("click", e => e.stopPropagation())
+    document.body.appendChild(haptikSchalter)
+  }
+  // Safari kennt nur einen leichten Tick und keine Stärke. Zwei Ticks kurz hintereinander fühlen sich deutlicher an
+  // (HP, 11.12.2026: „zu schwach“).
+  haptikSchalter.click()
+  setTimeout(() => haptikSchalter.click(), 70)
+}
 function haptik() {
   if (!WEB) return
-  if (navigator.vibrate) { navigator.vibrate(12); return }
-  const l = document.createElement("label")
-  l.ariaHidden = "true"
-  l.style.display = "none"
-  const i = document.createElement("input")
-  i.type = "checkbox"
-  i.setAttribute("switch", "")
-  l.appendChild(i)
-  document.head.appendChild(l)
-  l.click()
-  l.remove()
+  if (navigator.vibrate) { navigator.vibrate(25); return }
+  const ev = window.event && window.event.type
+  if (ev === "touchstart" || ev === "pointerdown" || ev === "mousedown") {
+    document.addEventListener("touchend", haptikJetzt, {once: true, capture: true})
+  } else haptikJetzt()
 }
+// Für den Knopf „Vibration testen“: iOS-Version aus der Kennung des Browsers
+const iosVersion = () => { const m = navigator.userAgent.match(/OS (\d+)_\d+.* like Mac OS X/); return m ? +m[1] : null }
 
 function submitMove(san, to) {
   if (S.mode === "sandbox") return sandboxUserMove(san)
@@ -2335,7 +2352,7 @@ async function startQuiz() {
   if (!QZ) {
     $("qStatus").textContent = "Aufgaben werden geladen …"
     const {QUIZ} = await import("./data/quiz.js")
-    QZ = initQuiz({$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik})
+    QZ = initQuiz({$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik, haptikJetzt, iosVersion})
   }
   QZ.open()
 }
