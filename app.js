@@ -2372,7 +2372,8 @@ async function n8n(art, body, timeoutMs = 20000) {
   if (!z) throw ohneZugang("Das iPhone ist noch nicht mit dem Mac verbunden.")
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs)
   try {
-    const r = await fetch(z.url, {method: "POST", headers: {"Content-Type": "application/json", [z.header]: z.token}, body: JSON.stringify(body), signal: ctl.signal})
+    const zeit = new Date().toLocaleString("sv-SE").slice(0, 16) // Ortszeit wie auf dem Mac (JJJJ-MM-TT HH:MM)
+    const r = await fetch(z.url, {method: "POST", headers: {"Content-Type": "application/json", [z.header]: z.token}, body: JSON.stringify({zeit, ...body}), signal: ctl.signal})
     if (r.status === 401 || r.status === 403) throw ohneZugang("Der Zugang stimmt nicht mehr. Bitte den Code vom Mac neu einfügen.")
     return await r.json().catch(() => ({ok: false, fehler: "Unerwartete Antwort."}))
   } catch (e) {
