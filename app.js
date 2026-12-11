@@ -2352,7 +2352,7 @@ async function startQuiz() {
   if (!QZ) {
     $("qStatus").textContent = "Aufgaben werden geladen …"
     const {QUIZ} = await import("./data/quiz.js")
-    QZ = initQuiz({$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik, haptikJetzt, iosVersion})
+    QZ = initQuiz({$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik, haptikJetzt, iosVersion, PIECE_SPRITE})
   }
   QZ.open()
 }

@@ -614,3 +614,15 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* erlaubt S
   75% { opacity: 1; transform: translate(-50%, -70%) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -95%) scale(.95); }
 }
+/* Quiz: geschlagene Figuren und Bilanz unter dem Brett (Wunsch HP, 11.12.2026) */
+.q-mat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 0 2px; font-size: 13px; color: var(--muted); min-height: 30px; }
+.qm { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.qm b { color: var(--text); margin-right: 2px; }
+.qm .cap { margin-right: -7px; }
+.qm em { font-style: normal; font-weight: 800; color: var(--text); margin-left: 9px; }
+.qm i { font-style: normal; }
+.qm-bilanz { margin-left: auto; white-space: nowrap; }
+.qm-bilanz b { color: var(--text); }
+.qm-bilanz b.plus { color: #81b64c; }
+.qm-bilanz b.minus { color: #e0544a; }
+@media (max-width: 600px) { .q-mat { padding: 6px 12px 2px; } }

@@ -41,7 +41,7 @@ const HERZ = (voll) => `<svg viewBox="0 0 24 24" class="herz${voll ? "" : " leer
 const FARBE = {w: "Weiß", b: "Schwarz"}
 
 export function initQuiz(d) {
-  const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik = () => {}, haptikJetzt = () => {}, iosVersion = () => null} = d
+  const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik = () => {}, haptikJetzt = () => {}, iosVersion = () => null, PIECE_SPRITE = ""} = d
   const st = Object.assign({rating: 1000, n: 0, solved: 0, streak: 0, best: 0, stufe: "schwer", laenge: "gemischt", gegner: "maximal", hard: false, seen: [], hist: []}, load(QKEY, {}))
   const persist = () => save(QKEY, st)
   // Wer schon gespielt hat (vor der Umstellung am 11.12.2026), startet halb eingependelt
@@ -85,6 +85,7 @@ export function initQuiz(d) {
     board.setOrientation(me === "w" ? COLOR.white : COLOR.black)
     board.setPosition(p.fen, false)
     setStatus(`${FARBE[chess.turn()]} zieht …`)
+    matRender()
     $("qNote").textContent = ""
     render()
     setTimeout(() => {
@@ -294,6 +295,7 @@ export function initQuiz(d) {
       lastMove(h[i - 1].from, h[i - 1].to)
       setStatus(`Zug ${i} von ${n}: ${FARBE[h[i - 1].color]} spielt ${de(h[i - 1].san)}. Mit → zurück zur Partie.`)
     } else setStatus(`Ausgangsstellung, ${FARBE[new Chess(P.p.fen).turn()]} am Zug. Mit → zurück zur Partie.`)
+    matRender()
     navRender()
   }
   function zurueckLive() {
@@ -435,7 +437,34 @@ export function initQuiz(d) {
   }
 
   // ---------- Anzeige ----------
+  // ---------- Geschlagene Figuren und Punktebilanz (Wunsch HP, 11.12.2026: „sehen, ob man im Wert gewonnen hat“) ----------
+  // Zeigt für die aktuelle (oder beim Blättern die angesehene) Stellung, was jede Seite seit Beginn der Aufgabe
+  // geschlagen hat, die Bilanz daraus (inkl. Umwandlungen) und das Material auf dem ganzen Brett.
+  const WERT = {p: 1, n: 3, b: 3, r: 5, q: 9}
+  const material = fen => { let w = 0, b = 0; for (const ch of fen.split(" ")[0]) { const t = ch.toLowerCase(); if (t in WERT) ch === t ? b += WERT[t] : w += WERT[t] } return w - b }
+  const figur = (farbe, t) => `<svg viewBox="0 0 40 40" class="cap"><use href="${PIECE_SPRITE}#${farbe}${t}"/></svg>`
+  function matRender() {
+    if (!P) return
+    const h = verlauf(), i = P.ansicht ?? h.length, zuege = h.slice(0, i)
+    const fen = i ? h[i - 1].after : P.p.fen
+    const gegner = P.me === "w" ? "b" : "w"
+    const geschlagen = farbe => zuege.filter(m => m.color === farbe && m.captured).map(m => m.captured)
+      .sort((a, b) => WERT[a] - WERT[b])
+    const zeile = (farbe, name) => {
+      const g = geschlagen(farbe), opfer = farbe === "w" ? "b" : "w"
+      const summe = g.reduce((s, t) => s + WERT[t], 0)
+      return `<span class="qm"><b>${name}</b>${g.length ? g.map(t => figur(opfer, t)).join("") + `<em>${summe}</em>` : `<i>nichts</i>`}</span>`
+    }
+    const vz = P.me === "w" ? 1 : -1
+    const bilanz = vz * (material(fen) - material(P.p.fen)), brett = vz * material(fen)
+    const f = d => d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "±0"
+    const cls = d => d > 0 ? "plus" : d < 0 ? "minus" : ""
+    $("qMat").innerHTML = zeile(P.me, "Du") + zeile(gegner, "Gegner") +
+      `<span class="qm-bilanz" title="Bilanz: was in dieser Aufgabe geschlagen wurde. Brett: Material auf dem ganzen Brett, aus deiner Sicht.">Bilanz <b class="${cls(bilanz)}">${f(bilanz)}</b> · Brett <b class="${cls(brett)}">${f(brett)}</b></span>`
+  }
+
   function lastMove(from, to) {
+    queueMicrotask(matRender)
     board.removeMarkers(MK.last)
     board.addMarker(MK.last, from)
     board.addMarker(MK.last, to)
