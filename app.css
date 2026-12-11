@@ -560,3 +560,11 @@ body { padding-bottom: env(safe-area-inset-bottom); }
 .qh.no { background: var(--warn-soft); color: var(--warn); }
 .small { font-size: 12px; }
 #qLink { text-decoration: underline; }
+
+/* ---------- iPhone: nicht zoomen, nichts seitlich verschieben (Wunsch HP, 11.12.2026) ---------- */
+html, body { overflow-x: hidden; overscroll-behavior-x: none; }
+html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* erlaubt Scrollen, sperrt Zwei-Finger- und Doppeltipp-Zoom */
+@media (hover: none) {
+  /* Safari zoomt beim Antippen eines Feldes unter 16 px automatisch hinein */
+  textarea, input, select, .pair-box textarea { font-size: 16px; }
+}

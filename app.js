@@ -2600,6 +2600,11 @@ $("pairCopy").onclick = async () => {
 pairRender()
 wishLoad()
 if (WEB && "serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {})
+// iPhone: kein Zoomen (Wunsch HP, 11.12.2026). Safari übergeht user-scalable=no, darum die Zwei-Finger-Geste selbst abfangen.
+if (WEB) {
+  for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(t, e => e.preventDefault(), {passive: false})
+  document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault() }, {passive: false})
+}
 
 // ---------- Stellungseditor und Foto-Erkennung (freies Spiel) ----------
 // Figuren selbst aufstellen oder ein Foto eines echten Bretts einlesen lassen (Claude über n8n, siehe tools/serve.py).
