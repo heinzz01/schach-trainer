@@ -588,3 +588,8 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* erlaubt S
   body.im-quiz.quiz-fokus .wish-btn { bottom: calc(56px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 600px) { .q-lang { display: none; } }
+/* Quiz: vor und zurück */
+.q-nav { margin-left: auto; display: flex; gap: 6px; }
+.btn.q-icon { padding: 8px 12px; display: inline-flex; align-items: center; }
+.btn.q-icon svg { width: 20px; height: 20px; }
+.btn.q-icon:disabled { opacity: .35; }

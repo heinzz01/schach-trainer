@@ -90,6 +90,7 @@ export function initQuiz(d) {
     }, 700)
   }
   function play(uci) {
+    if (P.ansicht != null) { P.ansicht = null; eingabeAn() } // ein neuer Zug holt die Ansicht zurück
     const mv = P.chess.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined})
     board.setPosition(P.chess.fen(), true)
     lastMove(mv.from, mv.to)
@@ -208,6 +209,7 @@ export function initQuiz(d) {
   }
   function hint() {
     if (!P || P.done || P.busy) return
+    if (P.ansicht != null) zurueckLive()
     const exp = P.p.moves[P.idx]
     P.hearts = Math.max(0, P.hearts - 1)
     fail()
@@ -224,6 +226,46 @@ export function initQuiz(d) {
     }
     render()
   }
+  // ---------- Vor und zurück durch die Züge (Wunsch HP, 11.12.2026: „sehen, warum er da reingeschlagen hat“) ----------
+  // Nur Ansicht: Die Partie selbst bleibt, wo sie ist. Ganz vorne geht es normal weiter.
+  const verlauf = () => P ? P.chess.history({verbose: true}) : []
+  function eingabeAn() {
+    board.disableMoveInput()
+    if (P.chess.isGameOver() || (P.done && !P.weiter)) return
+    board.enableMoveInput(onInput, P.me === "w" ? COLOR.white : COLOR.black)
+  }
+  function blaettern(d) {
+    if (!P) return
+    const h = verlauf(), n = h.length
+    const i = Math.max(0, Math.min(n, (P.ansicht ?? n) + d))
+    if (i === n) { if (P.ansicht != null) zurueckLive(); return }
+    if (P.ansicht == null) { P.statusVorher = [$("qStatus").textContent, $("qStatus").className.replace("status", "").trim()]; board.disableMoveInput() }
+    P.ansicht = i
+    clearHelpers()
+    board.setPosition(i ? h[i - 1].after : P.p.fen, true)
+    board.removeMarkers(MK.last)
+    if (i) {
+      lastMove(h[i - 1].from, h[i - 1].to)
+      setStatus(`Zug ${i} von ${n}: ${FARBE[h[i - 1].color]} spielt ${de(h[i - 1].san)}. Mit → zurück zur Partie.`)
+    } else setStatus(`Ausgangsstellung, ${FARBE[new Chess(P.p.fen).turn()]} am Zug. Mit → zurück zur Partie.`)
+    navRender()
+  }
+  function zurueckLive() {
+    P.ansicht = null
+    board.setPosition(P.chess.fen(), true)
+    const h = verlauf()
+    board.removeMarkers(MK.last)
+    if (h.length) lastMove(h[h.length - 1].from, h[h.length - 1].to)
+    if (P.statusVorher) setStatus(...P.statusVorher)
+    eingabeAn()
+    navRender()
+  }
+  function navRender() {
+    const n = verlauf().length, i = P ? (P.ansicht ?? n) : 0
+    $("qPrev").disabled = i <= 0
+    $("qFwd").disabled = i >= n
+  }
+
   // ---------- Weiterspielen (Wunsch HP, 11.12.2026) ----------
   // Nach dem Lösen ist die Stellung oft gewonnen, aber noch nicht fertig: gegen Stockfish zu Ende spielen.
   // Zählt nicht für die Wertung, jeder legale Zug ist erlaubt.
@@ -264,7 +306,7 @@ export function initQuiz(d) {
         const s = -r.score // Wertung aus deiner Sicht (Stockfish rechnet für die Seite am Zug)
         const lage = r.mate !== null ? (r.mate > 0 ? "Stockfish sieht für sich ein Matt." : "Du kannst mattsetzen.")
           : s > 300 ? "Du stehst auf Gewinn." : s > 100 ? "Du stehst besser." : s < -300 ? "Stockfish steht auf Gewinn." : s < -100 ? "Stockfish steht besser." : "Ungefähr ausgeglichen."
-        if (P.weiterInfo) setStatus(`${P.weiterInfo} Stockfish verteidigt mit ${de(mv.san)}. Du bist dran.`, "good")
+        if (P.weiterInfo) setStatus(`${P.weiterInfo} Stockfish antwortet ${de(mv.san)}. Du bist dran.`, "good")
         else setStatus(`Stockfish spielt ${de(mv.san)}. ${lage} Du bist dran.`)
         P.weiterInfo = ""
       }, 250)
@@ -285,6 +327,7 @@ export function initQuiz(d) {
 
   async function solution() {
     if (!P || P.done || P.busy) return
+    if (P.ansicht != null) zurueckLive()
     fail()
     P.busy = true
     board.disableMoveInput()
@@ -375,6 +418,7 @@ export function initQuiz(d) {
       $("qLink").classList.toggle("hidden", !P.done)
       $("qLink").href = `https://lichess.org/training/${P.p.id}`
     }
+    navRender()
     const done = P && P.done
     $("qHint").classList.toggle("hidden", !!done)
     $("qSolution").classList.toggle("hidden", !!done)
@@ -443,6 +487,14 @@ export function initQuiz(d) {
   $("qNext").onclick = () => start()
   $("qRetry").onclick = () => P && start(P.p, true)
   $("qPlayOn").onclick = weiterspielen
+  $("qPrev").onclick = () => blaettern(-1)
+  $("qFwd").onclick = () => blaettern(1)
+  document.addEventListener("keydown", e => {
+    if (!document.body.classList.contains("im-quiz") || e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.target.closest && e.target.closest("textarea, input, select")) return
+    if (e.key === "ArrowLeft") { e.preventDefault(); blaettern(-1) }
+    if (e.key === "ArrowRight") { e.preventDefault(); blaettern(1) }
+  })
   $("qStufe").onclick = e => { const b = e.target.closest("[data-stufe]"); if (b) { st.stufe = b.dataset.stufe; persist(); render() } }
   $("qLaenge").onclick = e => { const b = e.target.closest("[data-laenge]"); if (b) { st.laenge = b.dataset.laenge; persist(); render() } }
   $("qHard").onchange = e => { st.hard = e.target.checked; persist() }
@@ -450,6 +502,6 @@ export function initQuiz(d) {
   return {
     // Beim Öffnen der Ansicht: laufende Aufgabe behalten, sonst eine neue
     open() { if (!P) start(); else { render(); fokus(true) } },
-    debug: () => ({P, st, start, weiterspielen, weiterZug, fokus, fokusVerlassen, move: (f, t) => userMove(f, t), hint, solve: () => P && !P.done && P.chess.turn() === P.me && userMove(P.p.moves[P.idx].slice(0, 2), P.p.moves[P.idx].slice(2, 4))})
+    debug: () => ({P, st, start, blaettern, weiterspielen, weiterZug, fokus, fokusVerlassen, move: (f, t) => userMove(f, t), hint, solve: () => P && !P.done && P.chess.turn() === P.me && userMove(P.p.moves[P.idx].slice(0, 2), P.p.moves[P.idx].slice(2, 4))})
   }
 }
