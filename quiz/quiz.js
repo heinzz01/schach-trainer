@@ -6,8 +6,12 @@
 // Eingebunden von app.js (initQuiz), Ansicht #quiz in index.html (viewQuiz), Speicher schach-trainer-quiz-v1.
 
 const QKEY = "schach-trainer-quiz-v1"
-// Abstand der Aufgaben zur eigenen Wertung je Stufe (Chess.com nennt keine Zahlen, das hier ist unsere Wahl)
-const STUFEN = {standard: -150, schwer: 100, sehr: 300}
+// Abstand der Aufgaben zur eigenen Wertung je Stufe (Chess.com nennt keine Zahlen, das hier ist unsere Wahl;
+// Schwer und Sehr schwer auf Wunsch HP am 11.12.2026 von +100/+300 auf +300/+500 angehoben)
+const STUFEN = {standard: -150, schwer: 300, sehr: 500}
+// Einpendeln wie bei Chess.com/Glicko: Jeder Spieler hat eine Unsicherheit (rd). Neu oder nach langer Pause ist sie
+// groß und die Wertung springt stark (rauf wie runter), mit jeder Aufgabe wird sie kleiner und die Sprünge auch.
+const RD_MAX = 350, RD_MIN = 60, RD_PRO_TAG = 26 // nach rund einem halben Jahr Pause wieder ganz unsicher
 const THEMEN = {
   mate: "Matt", mateIn1: "Matt in 1", mateIn2: "Matt in 2", mateIn3: "Matt in 3", mateIn4: "Matt in 4", mateIn5: "Matt in 5",
   fork: "Gabel", pin: "Fesselung", skewer: "Spieß", discoveredAttack: "Abzugsangriff", discoveredCheck: "Abzugsschach",
@@ -33,6 +37,8 @@ export function initQuiz(d) {
   const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik = () => {}} = d
   const st = Object.assign({rating: 1000, n: 0, solved: 0, streak: 0, best: 0, stufe: "schwer", laenge: "gemischt", hard: false, seen: [], hist: []}, load(QKEY, {}))
   const persist = () => save(QKEY, st)
+  // Wer schon gespielt hat (vor der Umstellung am 11.12.2026), startet halb eingependelt
+  if (st.rd == null) st.rd = st.n ? 250 : RD_MAX
   const ALL = QUIZ.map(s => {
     const [id, fen, moves, rating, themes] = s.split("|")
     return {id, fen, moves: moves.split(" "), rating: +rating, themes: themes ? themes.split(" ") : []}
@@ -167,7 +173,11 @@ export function initQuiz(d) {
   function rate(ok) {
     const p = P.p
     const erwartet = 1 / (1 + 10 ** ((p.rating - st.rating) / 400))
-    const k = st.n < 20 ? 40 : 20
+    // Pause seit der letzten Aufgabe macht die Wertung wieder unsicherer
+    if (st.zuletzt) st.rd = Math.min(RD_MAX, Math.sqrt(st.rd ** 2 + RD_PRO_TAG ** 2 * Math.max(0, (Date.now() - st.zuletzt) / 864e5)))
+    const k = Math.min(100, Math.max(16, st.rd / 3.5)) // rd 350 → 100, 250 → 71, 150 → 43, 60 → 17
+    st.rd = Math.max(RD_MIN, st.rd * 0.95) // nach rund 20 Aufgaben halb, nach gut 35 ganz eingependelt
+    st.zuletzt = Date.now()
     const delta = Math.round(k * ((ok ? 1 : 0) - erwartet))
     st.rating += delta
     st.n++
@@ -377,8 +387,9 @@ export function initQuiz(d) {
     $("qHard").checked = st.hard
     const quote = st.n ? Math.round(100 * st.solved / st.n) : 0
     $("qStats").innerHTML = st.n
-      ? `<b>${st.solved}</b> von ${st.n} gelöst (${quote} %) · Serie <b>${st.streak}</b> · Bestwert <b>${st.best}</b>`
-      : "Noch keine Aufgabe gelöst. Die Wertung startet bei 1000 und passt sich schnell an."
+      ? `<b>${st.solved}</b> von ${st.n} gelöst (${quote} %) · Serie <b>${st.streak}</b> · Bestwert <b>${st.best}</b>` +
+        (st.rd > 110 ? "<br>Deine Wertung pendelt sich noch ein, darum springt sie stärker." : "")
+      : "Noch keine Aufgabe gelöst. Die Wertung startet bei 1000 und pendelt sich in den ersten Aufgaben mit großen Sprüngen ein."
     $("qHist").innerHTML = st.hist.slice(0, 12).map(h =>
       `<span class="qh ${h.ok ? "ok" : "no"}" title="Aufgabe ${h.r}: ${h.ok ? "gelöst" : "nicht gelöst"} (${h.d >= 0 ? "+" : ""}${h.d})">${h.r}</span>`).join("")
   }
