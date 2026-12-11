@@ -172,14 +172,34 @@ export function initQuiz(d) {
   }
   // Gibt die Wertungsänderung zurück, wenn dieser Fehler die Aufgabe gerade als nicht gelöst wertet, sonst null
   // (nur der erste Fehler oder Hinweis kostet Punkte, danach zählt die Aufgabe schon als nicht gelöst)
-  function fail() { let d = null; if (!P.rated) { rate(false); d = P.delta; pop(d) } P.failed = true; return d }
+  // Mindestabzug als Anteil von K (Wunsch HP, 11.12.2026: „Lösung nur −2? Das muss viel mehr minus geben“).
+  // Reines Elo zieht bei sehr schweren Aufgaben kaum etwas ab, weil Scheitern dort erwartet ist. Darum kostet
+  // ein Fehler oder Hinweis mindestens ¼ K, „Lösung zeigen“ mindestens ½ K (bei K 17 also −4 bzw. −9, beim Einpendeln mehr).
+  const MINDEST = {fehler: 0.25, loesung: 0.5}
+  // Gibt die Wertungsänderung zurück, wenn dieser Schritt Punkte kostet, sonst null. Der erste Fehler oder Hinweis
+  // wertet die Aufgabe als nicht gelöst; „Lösung zeigen“ zieht danach noch den Rest bis zu seinem Abzug ab.
+  function fail(art = "fehler") {
+    P.failed = true
+    if (!P.rated) { rate(false, art); pop(P.delta); return P.delta }
+    if (art === "loesung" && P.loesungZiel != null && P.loesungZiel < P.delta) {
+      const extra = P.loesungZiel - P.delta
+      st.rating += extra
+      P.delta += extra
+      if (st.hist[0] && st.hist[0].id === P.p.id) st.hist[0].d = P.delta
+      persist()
+      pop(extra)
+      return extra
+    }
+    return null
+  }
   // Unsicherheit inklusive Pause seit der letzten Aufgabe (macht die Wertung wieder unsicherer)
   const rdJetzt = () => st.zuletzt ? Math.min(RD_MAX, Math.sqrt(st.rd ** 2 + RD_PRO_TAG ** 2 * Math.max(0, (Date.now() - st.zuletzt) / 864e5))) : st.rd
   // Was Lösen (ok) bzw. ein Fehler bei dieser Aufgabe an Wertung bringt, ohne etwas zu verändern
-  function wertDelta(ok) {
+  function wertDelta(ok, art = "fehler") {
     const erwartet = 1 / (1 + 10 ** ((P.p.rating - st.rating) / 400))
     const k = Math.min(100, Math.max(16, rdJetzt() / 3.5)) // rd 350 → 100, 250 → 71, 150 → 43, 60 → 17
-    return Math.round(k * ((ok ? 1 : 0) - erwartet))
+    if (ok) return Math.round(k * (1 - erwartet))
+    return Math.min(-Math.round(k * erwartet), -Math.round(k * MINDEST[art]))
   }
   const fmt = d => (d > 0 ? "+" : d < 0 ? "−" : "±") + Math.abs(d)
   // Text zum Abzug nach einem Fehler oder Hinweis
@@ -193,9 +213,10 @@ export function initQuiz(d) {
     $("quizBoard").parentElement.appendChild(el)
     setTimeout(() => el.remove(), 2000)
   }
-  function rate(ok) {
+  function rate(ok, art = "fehler") {
     const p = P.p
-    const delta = wertDelta(ok)
+    const delta = wertDelta(ok, art)
+    if (!ok) P.loesungZiel = wertDelta(false, "loesung") // was „Lösung zeigen“ insgesamt kosten würde
     st.rd = Math.max(RD_MIN, rdJetzt() * 0.95) // nach rund 20 Aufgaben halb, nach gut 35 ganz eingependelt
     st.zuletzt = Date.now()
     st.rating += delta
@@ -346,7 +367,8 @@ export function initQuiz(d) {
   async function solution() {
     if (!P || P.done || P.busy) return
     if (P.ansicht != null) zurueckLive()
-    fail()
+    fail("loesung")
+    render()
     P.busy = true
     board.disableMoveInput()
     clearHelpers()
@@ -444,9 +466,12 @@ export function initQuiz(d) {
     $("qRetry").classList.toggle("hidden", !done)
     $("qPlayOn").classList.toggle("hidden", !done || !!P.weiter || P.chess.isGameOver())
     // Kosten vorher anzeigen (Wunsch HP): solange die Aufgabe noch nicht gewertet ist, steht der Abzug am Knopf
-    const kosten = P && !P.rated && !P.done && P.p ? `<small class="q-kosten">${fmt(wertDelta(false))}</small>` : ""
-    $("qHint").innerHTML = (P && P.hintStep === 1 ? "Zug zeigen" : "Hinweis") + kosten
-    $("qSolution").innerHTML = `Lösung<span class="q-lang"> zeigen</span>${kosten}`
+    const offen = P && P.p && !P.done && !P.nochmal
+    const marke = d => d ? `<small class="q-kosten">${fmt(d)}</small>` : ""
+    const kHinweis = offen && !P.rated ? wertDelta(false, "fehler") : 0
+    const kLoesung = !offen ? 0 : !P.rated ? wertDelta(false, "loesung") : P.loesungZiel != null && P.loesungZiel < P.delta ? P.loesungZiel - P.delta : 0
+    $("qHint").innerHTML = (P && P.hintStep === 1 ? "Zug zeigen" : "Hinweis") + marke(kHinweis)
+    $("qSolution").innerHTML = `Lösung<span class="q-lang"> zeigen</span>${marke(kLoesung)}`
     // Wertung oben neben den Herzen, mit der Änderung dieser Aufgabe
     $("qWertTop").innerHTML = `${st.rating}` + (d == null || (P && P.nochmal) ? "" : ` <b class="${d >= 0 ? "plus" : "minus"}">${fmt(d)}</b>`)
     $("qStufe").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.stufe === st.stufe))
