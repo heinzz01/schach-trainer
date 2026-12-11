@@ -94,6 +94,7 @@ export function initQuiz(d) {
       P.idx = 1
       P.busy = false
       setStatus(`Du spielst ${FARBE[me]}: Finde den besten Zug.`)
+      render()
       board.enableMoveInput(onInput, me === "w" ? COLOR.white : COLOR.black)
     }, 700)
   }
@@ -105,6 +106,7 @@ export function initQuiz(d) {
     return mv
   }
   function onInput(ev) {
+    if (P && P.vor) return vorInput(ev)
     if (!P || (P.done && !P.weiter)) return false
     if (ev.type === INPUT_EVENT_TYPE.moveInputStarted) {
       board.removeMarkers(MK.select)
@@ -146,6 +148,7 @@ export function initQuiz(d) {
         P.idx++
         P.busy = false
         setStatus(`${FARBE[P.chess.turn() === "w" ? "b" : "w"]} antwortet ${de(r.san)}. Und jetzt?`)
+        render()
       }, 450)
       return true
     }
@@ -221,9 +224,9 @@ export function initQuiz(d) {
     $("quizBoard").parentElement.appendChild(el)
     setTimeout(() => el.remove(), 2000)
   }
-  function rate(ok, art = "fehler") {
+  function rate(ok, art = "fehler", faktor = 1) {
     const p = P.p
-    const delta = wertDelta(ok, art)
+    const delta = Math.round(wertDelta(ok, art) * faktor)
     if (!ok) P.loesungZiel = wertDelta(false, "loesung") // was „Lösung zeigen“ insgesamt kosten würde
     st.rd = Math.max(RD_MIN, rdJetzt() * 0.95) // nach rund 20 Aufgaben halb, nach gut 35 ganz eingependelt
     st.zuletzt = Date.now()
@@ -246,6 +249,7 @@ export function initQuiz(d) {
     if (!P.rated) { rate(true); pop(P.delta) }
     const d = P.delta
     if (P.nochmal) setStatus("Gelöst! (Wiederholung, zählt nicht für die Wertung)", "good")
+    else if (P.vorhergesagt) setStatus(`Alles richtig vorhergesagt! Wertung +${d} (mit Bonus)`, "good")
     else if (!P.failed) setStatus(`Gelöst! Wertung ${d >= 0 ? "+" : ""}${d}`, "good")
     else setStatus(`Gelöst – mit Hilfe. Wertung ${d >= 0 ? "+" : ""}${d}`, "good")
     $("qNote").textContent = ""
@@ -273,6 +277,122 @@ export function initQuiz(d) {
     }
     render()
   }
+  // ---------- Vorhersagen (Wunsch HP, 11.12.2026) ----------
+  // Wer sich sicher ist, gibt die ganze restliche Lösung auf einmal ein: eigene Züge UND die Antworten des Gegners.
+  // Alles richtig: Wertung für das Lösen × 1,5. Etwas falsch: Abzug wie „Lösung zeigen“ (mindestens ½ K) und ein Herz,
+  // danach geht die Aufgabe normal weiter (ohne weitere Punkte). Verraten wird bei falscher Vorhersage nichts.
+  const VOR_BONUS = 1.5
+  const restPlies = () => P.p.moves.length - P.idx
+  const vorMoeglich = () => P && !P.done && !P.busy && !P.vor && P.ansicht == null && P.chess.turn() === P.me && restPlies() >= 3
+  function vorStart() {
+    if (!vorMoeglich()) return
+    clearHelpers()
+    P.vor = {chess: new Chess(P.chess.fen()), start: P.idx, plies: []}
+    board.disableMoveInput()
+    board.enableMoveInput(onInput) // beide Farben: auch die Gegnerzüge werden eingegeben
+    const plus = !P.rated && !P.nochmal ? fmt(Math.round(wertDelta(true) * VOR_BONUS)) : null
+    const minus = !P.rated && !P.nochmal ? fmt(wertDelta(false, "loesung")) : null
+    $("qNote").textContent = plus ? `Alles richtig: ${plus}. Etwas falsch: ${minus} und ein Herz.` : "Zählt nicht mehr für die Wertung, die Aufgabe ist schon gewertet."
+    vorStatus()
+    render()
+  }
+  function vorStatus() {
+    const v = P.vor, rest = P.p.moves.length - v.start - v.plies.length
+    const zuege = new Chess(P.chess.fen()), sans = v.plies.map(u => de(zuege.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined}).san))
+    const wer = FARBE[v.chess.turn()]
+    setStatus(`Vorhersage: ${sans.length ? sans.join(" ") + " · " : ""}noch ${rest} ${rest === 1 ? "Zug" : "Züge"}, ${wer} ist dran${v.chess.turn() === P.me ? "" : " (Antwort des Gegners)"}.`)
+  }
+  function vorInput(ev) {
+    const v = P.vor
+    if (ev.type === INPUT_EVENT_TYPE.moveInputStarted) {
+      board.removeMarkers(MK.select)
+      const moves = v.chess.moves({square: ev.squareFrom, verbose: true})
+      if (!moves.length) return false
+      board.addMarker(MK.select, ev.squareFrom)
+      board.addLegalMovesMarkers(moves)
+      return true
+    }
+    if (ev.type === INPUT_EVENT_TYPE.moveInputCanceled) { board.removeMarkers(MK.select); board.removeLegalMovesMarkers() }
+    if (ev.type === INPUT_EVENT_TYPE.validateMoveInput) {
+      ev.animate = false
+      board.removeMarkers(MK.select)
+      board.removeLegalMovesMarkers()
+      const {squareFrom: from, squareTo: to} = ev
+      if (!v.chess.moves({square: from, verbose: true}).some(m => m.to === to)) return false
+      const exp = P.p.moves[v.start + v.plies.length] || ""
+      const mv = v.chess.move({from, to, promotion: exp.startsWith(from + to) && exp[4] ? exp[4] : "q"})
+      haptik()
+      v.plies.push(from + to + (mv.promotion || ""))
+      lastMove(from, to)
+      if (v.plies.length >= P.p.moves.length - v.start || v.chess.isGameOver()) setTimeout(vorPruefen, 350)
+      else vorStatus()
+      render()
+      return true
+    }
+    if (ev.type === INPUT_EVENT_TYPE.moveInputFinished && ev.legalMove) board.setPosition(v.chess.fen(), false)
+  }
+  function vorZurueck() {
+    const v = P.vor
+    if (!v || !v.plies.length) return
+    v.plies.pop()
+    v.chess.undo()
+    board.setPosition(v.chess.fen(), false)
+    board.removeMarkers(MK.last)
+    const h = v.chess.history({verbose: true})
+    if (h.length) lastMove(h[h.length - 1].from, h[h.length - 1].to)
+    vorStatus()
+    render()
+  }
+  function vorEnde() {
+    P.vor = null
+    board.setPosition(P.chess.fen(), true)
+    board.removeMarkers(MK.last)
+    const h = verlauf()
+    if (h.length) lastMove(h[h.length - 1].from, h[h.length - 1].to)
+    eingabeAn()
+  }
+  function vorAbbrechen() {
+    if (!P || !P.vor) return
+    vorEnde()
+    $("qNote").textContent = ""
+    setStatus(`Vorhersage abgebrochen. Du spielst ${FARBE[P.me]}: Finde den besten Zug.`)
+    render()
+  }
+  function vorPruefen() {
+    const v = P.vor
+    if (!v) return
+    // Stimmt jeder Zug? Der letzte eigene Zug darf auch ein anderes Matt sein.
+    let falschAb = -1
+    for (let k = 0; k < v.plies.length; k++) {
+      const exp = P.p.moves[v.start + k]
+      if (v.plies[k] === exp) continue
+      const letzter = k === v.plies.length - 1 && v.chess.isCheckmate() && (v.start + k) % 2 === 1
+      if (!letzter) { falschAb = k; break }
+    }
+    const ganz = falschAb < 0 && (v.plies.length >= P.p.moves.length - v.start || v.chess.isCheckmate())
+    if (ganz) {
+      // Züge in die Partie übernehmen, dann wie gelöst
+      const plies = v.plies
+      P.vor = null
+      for (const u of plies) P.chess.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined})
+      P.idx = v.start + plies.length
+      board.setPosition(P.chess.fen(), false)
+      if (!P.rated) { P.vorhergesagt = true; rate(true, "fehler", VOR_BONUS); pop(P.delta) }
+      $("qNote").textContent = ""
+      solved()
+      return
+    }
+    // Falsch: zurück zur Stellung vor der Vorhersage, ohne die richtige Lösung zu verraten
+    const eigener = (v.start + falschAb) % 2 === 1
+    const nr = Math.floor(falschAb / 2) + 1
+    vorEnde()
+    P.hearts = Math.max(0, P.hearts - 1)
+    const d = fail("loesung")
+    setStatus(`Vorhersage falsch: ${eigener ? `dein ${nr}. Zug stimmt nicht` : `der Gegner würde nach deinem ${nr}. Zug anders antworten`}. Ein Herz weg.${abzug(d)} Spiel normal weiter.`, "bad")
+    $("qNote").textContent = ""
+    render()
+  }
+
   // ---------- Vor und zurück durch die Züge (Wunsch HP, 11.12.2026: „sehen, warum er da reingeschlagen hat“) ----------
   // Nur Ansicht: Die Partie selbst bleibt, wo sie ist. Ganz vorne geht es normal weiter.
   const verlauf = () => P ? P.chess.history({verbose: true}) : []
@@ -282,7 +402,7 @@ export function initQuiz(d) {
     board.enableMoveInput(onInput, P.me === "w" ? COLOR.white : COLOR.black)
   }
   function blaettern(d) {
-    if (!P) return
+    if (!P || P.vor) return
     const h = verlauf(), n = h.length
     const i = Math.max(0, Math.min(n, (P.ansicht ?? n) + d))
     if (i === n) { if (P.ansicht != null) zurueckLive(); return }
@@ -496,8 +616,14 @@ export function initQuiz(d) {
     }
     navRender()
     const done = P && P.done
-    $("qHint").classList.toggle("hidden", !!done)
-    $("qSolution").classList.toggle("hidden", !!done)
+    const vor = !!(P && P.vor)
+    $("qHint").classList.toggle("hidden", !!done || vor)
+    $("qSolution").classList.toggle("hidden", !!done || vor)
+    $("qVor").classList.toggle("hidden", !vorMoeglich())
+    $("qVorUndo").classList.toggle("hidden", !vor)
+    $("qVorStop").classList.toggle("hidden", !vor)
+    $("qVorUndo").disabled = !(vor && P.vor.plies.length)
+    $("qVor").innerHTML = "Vorhersagen" + (P && !P.rated && !P.nochmal && P.p && !P.done ? `<small class="q-bonus">${fmt(Math.round(wertDelta(true) * VOR_BONUS))}</small>` : "")
     $("qNext").classList.toggle("hidden", !done)
     $("qRetry").classList.toggle("hidden", !done)
     $("qPlayOn").classList.toggle("hidden", !done || !!P.weiter || P.chess.isGameOver())
@@ -572,6 +698,9 @@ export function initQuiz(d) {
   $("qNext").onclick = () => start()
   $("qRetry").onclick = () => P && start(P.p, true)
   $("qPlayOn").onclick = weiterspielen
+  $("qVor").onclick = vorStart
+  $("qVorUndo").onclick = vorZurueck
+  $("qVorStop").onclick = vorAbbrechen
   $("qPrev").onclick = () => blaettern(-1)
   $("qFwd").onclick = () => blaettern(1)
   document.addEventListener("keydown", e => {
@@ -598,6 +727,6 @@ export function initQuiz(d) {
   return {
     // Beim Öffnen der Ansicht: laufende Aufgabe behalten, sonst eine neue
     open() { if (!P) start(); else { render(); fokus(true) } },
-    debug: () => ({P, st, start, blaettern, weiterspielen, weiterZug, fokus, fokusVerlassen, move: (f, t) => userMove(f, t), hint, solve: () => P && !P.done && P.chess.turn() === P.me && userMove(P.p.moves[P.idx].slice(0, 2), P.p.moves[P.idx].slice(2, 4))})
+    debug: () => ({P, st, start, vorStart, vorPruefen, vorInput: (f, t) => vorInput({type: INPUT_EVENT_TYPE.validateMoveInput, squareFrom: f, squareTo: t}), blaettern, weiterspielen, weiterZug, fokus, fokusVerlassen, move: (f, t) => userMove(f, t), hint, solve: () => P && !P.done && P.chess.turn() === P.me && userMove(P.p.moves[P.idx].slice(0, 2), P.p.moves[P.idx].slice(2, 4))})
   }
 }
