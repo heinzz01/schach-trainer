@@ -11,6 +11,13 @@ const QKEY = "schach-trainer-quiz-v1"
 const STUFEN = {standard: -150, schwer: 300, sehr: 500}
 // Einpendeln wie bei Chess.com/Glicko: Jeder Spieler hat eine Unsicherheit (rd). Neu oder nach langer Pause ist sie
 // groß und die Wertung springt stark (rauf wie runter), mit jeder Aufgabe wird sie kleiner und die Sprünge auch.
+// Stärke von Stockfish beim Weiterspielen (Wunsch HP, 11.12.2026: einstellbar, Standard so stark wie möglich)
+const GEGNER = {
+  leicht: {skill: 3, depth: 6},
+  mittel: {skill: 10, depth: 10},
+  stark: {skill: 20, depth: 14},
+  maximal: {skill: 20, movetime: 2500} // volle Stärke, 2,5 s Bedenkzeit je Zug: macht praktisch keine Fehler
+}
 const RD_MAX = 350, RD_MIN = 60, RD_PRO_TAG = 26 // nach rund einem halben Jahr Pause wieder ganz unsicher
 const THEMEN = {
   mate: "Matt", mateIn1: "Matt in 1", mateIn2: "Matt in 2", mateIn3: "Matt in 3", mateIn4: "Matt in 4", mateIn5: "Matt in 5",
@@ -35,7 +42,7 @@ const FARBE = {w: "Weiß", b: "Schwarz"}
 
 export function initQuiz(d) {
   const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik = () => {}, haptikJetzt = () => {}, iosVersion = () => null} = d
-  const st = Object.assign({rating: 1000, n: 0, solved: 0, streak: 0, best: 0, stufe: "schwer", laenge: "gemischt", hard: false, seen: [], hist: []}, load(QKEY, {}))
+  const st = Object.assign({rating: 1000, n: 0, solved: 0, streak: 0, best: 0, stufe: "schwer", laenge: "gemischt", gegner: "maximal", hard: false, seen: [], hist: []}, load(QKEY, {}))
   const persist = () => save(QKEY, st)
   // Wer schon gespielt hat (vor der Umstellung am 11.12.2026), startet halb eingependelt
   if (st.rd == null) st.rd = st.n ? 250 : RD_MAX
@@ -335,7 +342,7 @@ export function initQuiz(d) {
     const p = P.p, fen = P.chess.fen()
     P.busy = true
     setStatus("Stockfish überlegt …")
-    engine().run(fen, {depth: 12}).then(r => {
+    engine().run(fen, GEGNER[st.gegner] || GEGNER.maximal).then(r => {
       if (!P || P.p !== p || !P.weiter || P.chess.fen() !== fen || !r.best) return
       setTimeout(() => {
         if (!P || P.p !== p || !P.weiter || P.chess.fen() !== fen) return
@@ -476,6 +483,7 @@ export function initQuiz(d) {
     $("qWertTop").innerHTML = `${st.rating}` + (d == null || (P && P.nochmal) ? "" : ` <b class="${d >= 0 ? "plus" : "minus"}">${fmt(d)}</b>`)
     $("qStufe").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.stufe === st.stufe))
     $("qLaenge").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.laenge === st.laenge))
+    $("qGegner").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.gegner === st.gegner))
     $("qHard").checked = st.hard
     const quote = st.n ? Math.round(100 * st.solved / st.n) : 0
     $("qStats").innerHTML = st.n
@@ -546,6 +554,7 @@ export function initQuiz(d) {
   $("qStufe").onclick = e => { const b = e.target.closest("[data-stufe]"); if (b) { st.stufe = b.dataset.stufe; persist(); render() } }
   $("qLaenge").onclick = e => { const b = e.target.closest("[data-laenge]"); if (b) { st.laenge = b.dataset.laenge; persist(); render() } }
   $("qHard").onchange = e => { st.hard = e.target.checked; persist() }
+  $("qGegner").onclick = e => { const b = e.target.closest("[data-gegner]"); if (b) { st.gegner = b.dataset.gegner; persist(); render() } }
   // Vibration testen: direkt im Antippen auslösen, dann ist klar, ob es am iPhone oder an den Zügen liegt
   $("qHaptik").onclick = () => {
     if (navigator.vibrate) navigator.vibrate(30)
