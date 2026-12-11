@@ -90,7 +90,7 @@ export function initQuiz(d) {
     return mv
   }
   function onInput(ev) {
-    if (!P || P.done) return false
+    if (!P || (P.done && !P.weiter)) return false
     if (ev.type === INPUT_EVENT_TYPE.moveInputStarted) {
       board.removeMarkers(MK.select)
       if (P.busy || P.chess.turn() !== P.me) return false
@@ -105,7 +105,7 @@ export function initQuiz(d) {
       ev.animate = false
       board.removeMarkers(MK.select)
       board.removeLegalMovesMarkers()
-      return userMove(ev.squareFrom, ev.squareTo)
+      return P.weiter ? weiterZug(ev.squareFrom, ev.squareTo) : userMove(ev.squareFrom, ev.squareTo)
     }
     if (ev.type === INPUT_EVENT_TYPE.moveInputFinished && ev.legalMove) board.setPosition(P.chess.fen(), false)
   }
@@ -192,6 +192,9 @@ export function initQuiz(d) {
     else setStatus(`Gelöst – mit Hilfe. Wertung ${d >= 0 ? "+" : ""}${d}`, "good")
     $("qNote").textContent = ""
     render()
+    // Lichess hört auf, sobald die Stellung entschieden ist. Danach geht es von selbst gegen Stockfish weiter,
+    // bis zum Matt oder bis du „Nächste“ tippst (Wunsch HP, 11.12.2026: „vor dem Matt abgebrochen, nicht satisfying“).
+    if (!P.chess.isGameOver()) weiterspielen($("qStatus").textContent.replace(/\.?$/, ".") + " Spiel es zu Ende oder tippe „Nächste“.", 1100)
   }
   function hint() {
     if (!P || P.done || P.busy) return
@@ -211,6 +214,65 @@ export function initQuiz(d) {
     }
     render()
   }
+  // ---------- Weiterspielen (Wunsch HP, 11.12.2026) ----------
+  // Nach dem Lösen ist die Stellung oft gewonnen, aber noch nicht fertig: gegen Stockfish zu Ende spielen.
+  // Zählt nicht für die Wertung, jeder legale Zug ist erlaubt.
+  function weiterspielen(info = "", pause = 0) {
+    if (!P || !P.done || P.weiter) return
+    P.weiter = true
+    P.weiterInfo = typeof info === "string" ? info : ""
+    P.busy = false
+    clearHelpers()
+    $("qNote").textContent = ""
+    render()
+    if (weiterEnde()) return
+    board.enableMoveInput(onInput, P.me === "w" ? COLOR.white : COLOR.black)
+    if (P.chess.turn() !== P.me) { const p = P.p; P.busy = true; setTimeout(() => P && P.p === p && P.weiter && computerZug(), pause) }
+    else setStatus(`Weiterspielen gegen Stockfish: Du bist dran.`)
+  }
+  function weiterZug(from, to) {
+    if (P.busy || P.chess.turn() !== P.me) return false
+    if (!P.chess.moves({square: from, verbose: true}).some(m => m.to === to)) return false
+    haptik()
+    const mv = P.chess.move({from, to, promotion: "q"})
+    clearHelpers()
+    lastMove(mv.from, mv.to)
+    if (!weiterEnde()) computerZug()
+    return true
+  }
+  function computerZug() {
+    const p = P.p, fen = P.chess.fen()
+    P.busy = true
+    setStatus("Stockfish überlegt …")
+    engine().run(fen, {depth: 12}).then(r => {
+      if (!P || P.p !== p || !P.weiter || P.chess.fen() !== fen || !r.best) return
+      setTimeout(() => {
+        if (!P || P.p !== p || !P.weiter || P.chess.fen() !== fen) return
+        const mv = play(r.best)
+        P.busy = false
+        if (weiterEnde()) return
+        const s = -r.score // Wertung aus deiner Sicht (Stockfish rechnet für die Seite am Zug)
+        const lage = r.mate !== null ? (r.mate > 0 ? "Stockfish sieht für sich ein Matt." : "Du kannst mattsetzen.")
+          : s > 300 ? "Du stehst auf Gewinn." : s > 100 ? "Du stehst besser." : s < -300 ? "Stockfish steht auf Gewinn." : s < -100 ? "Stockfish steht besser." : "Ungefähr ausgeglichen."
+        if (P.weiterInfo) setStatus(`${P.weiterInfo} Stockfish verteidigt mit ${de(mv.san)}. Du bist dran.`, "good")
+        else setStatus(`Stockfish spielt ${de(mv.san)}. ${lage} Du bist dran.`)
+        P.weiterInfo = ""
+      }, 250)
+    })
+  }
+  function weiterEnde() {
+    const c = P.chess
+    if (!c.isGameOver()) return false
+    board.disableMoveInput()
+    P.busy = true
+    if (c.isCheckmate()) {
+      const duGewinnst = c.turn() !== P.me
+      if (duGewinnst) konfetti()
+      setStatus(duGewinnst ? "Matt! Partie gewonnen." : "Matt, Stockfish gewinnt.", duGewinnst ? "good" : "bad")
+    } else setStatus(c.isStalemate() ? "Patt, remis." : c.isInsufficientMaterial() ? "Remis, zu wenig Material zum Mattsetzen." : "Remis.")
+    return true
+  }
+
   async function solution() {
     if (!P || P.done || P.busy) return
     fail()
@@ -308,6 +370,7 @@ export function initQuiz(d) {
     $("qSolution").classList.toggle("hidden", !!done)
     $("qNext").classList.toggle("hidden", !done)
     $("qRetry").classList.toggle("hidden", !done)
+    $("qPlayOn").classList.toggle("hidden", !done || !!P.weiter || P.chess.isGameOver())
     $("qHint").textContent = P && P.hintStep === 1 ? "Zug zeigen" : "Hinweis"
     $("qStufe").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.stufe === st.stufe))
     $("qLaenge").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.laenge === st.laenge))
@@ -368,6 +431,7 @@ export function initQuiz(d) {
   $("qSolution").onclick = solution
   $("qNext").onclick = () => start()
   $("qRetry").onclick = () => P && start(P.p, true)
+  $("qPlayOn").onclick = weiterspielen
   $("qStufe").onclick = e => { const b = e.target.closest("[data-stufe]"); if (b) { st.stufe = b.dataset.stufe; persist(); render() } }
   $("qLaenge").onclick = e => { const b = e.target.closest("[data-laenge]"); if (b) { st.laenge = b.dataset.laenge; persist(); render() } }
   $("qHard").onchange = e => { st.hard = e.target.checked; persist() }
@@ -375,6 +439,6 @@ export function initQuiz(d) {
   return {
     // Beim Öffnen der Ansicht: laufende Aufgabe behalten, sonst eine neue
     open() { if (!P) start(); else { render(); fokus(true) } },
-    debug: () => ({P, st, fokus, fokusVerlassen, move: (f, t) => userMove(f, t), hint, solve: () => P && !P.done && P.chess.turn() === P.me && userMove(P.p.moves[P.idx].slice(0, 2), P.p.moves[P.idx].slice(2, 4))})
+    debug: () => ({P, st, start, weiterspielen, weiterZug, fokus, fokusVerlassen, move: (f, t) => userMove(f, t), hint, solve: () => P && !P.done && P.chess.turn() === P.me && userMove(P.p.moves[P.idx].slice(0, 2), P.p.moves[P.idx].slice(2, 4))})
   }
 }
