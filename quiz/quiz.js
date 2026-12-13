@@ -40,10 +40,65 @@ const THEMEN = {
 const HERZ = (voll) => `<svg viewBox="0 0 24 24" class="herz${voll ? "" : " leer"}" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.2 4.5 6 4.5c2.3 0 3.7 1.3 4.5 2.6.4.6 1.6.6 2 0 .8-1.3 2.2-2.6 4.5-2.6 3.8 0 5.6 3.9 4 7.2C19.5 16.4 12 21 12 21z"/></svg>`
 const FARBE = {w: "Weiß", b: "Schwarz"}
 
+// ---------- Töne (Wunsch HP, 12.12.2026: „mir fehlen die Soundeffekte“) ----------
+// Alles mit Web Audio erzeugt, keine Tondateien. Zug = Holzklick, Schlagen = kräftiger, Schach = Klick mit hellem Ton,
+// Rochade = zwei Klicks, falsch = zwei tiefe Töne, gelöst = kurzer Dreiklang. Am iPhone stummt der Lautlos-Schalter ab.
+let AC = null
+function ac() {
+  const A = window.AudioContext || window.webkitAudioContext
+  if (!A) return null
+  if (!AC) AC = new A()
+  if (AC.state === "suspended") AC.resume()
+  return AC
+}
+// Safari gibt Ton erst nach einer Berührung frei: beim ersten Antippen einschalten
+;["pointerdown", "touchend", "keydown"].forEach(e => document.addEventListener(e, () => ac(), {capture: true, passive: true}))
+function klick(c, t, {freq = 1900, laut = 0.5, dauer = 0.045, tief = 150} = {}) {
+  const n = Math.floor(c.sampleRate * dauer), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0)
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3)
+  const q = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain()
+  q.buffer = buf; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 1.2; g.gain.value = laut
+  q.connect(f).connect(g).connect(c.destination); q.start(t)
+  const o = c.createOscillator(), og = c.createGain()
+  o.frequency.setValueAtTime(tief, t); o.frequency.exponentialRampToValueAtTime(tief * 0.6, t + 0.06)
+  og.gain.setValueAtTime(laut * 0.7, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.08)
+  o.connect(og).connect(c.destination); o.start(t); o.stop(t + 0.09)
+}
+function ton(c, t, freq, dauer = 0.15, laut = 0.18, typ = "sine") {
+  const o = c.createOscillator(), g = c.createGain()
+  o.type = typ; o.frequency.value = freq
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(laut, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dauer)
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + dauer + 0.02)
+}
+const KLAENGE = {
+  zug: (c, t) => klick(c, t),
+  schlag: (c, t) => { klick(c, t, {freq: 1300, laut: 0.8, dauer: 0.07, tief: 110}); klick(c, t + 0.025, {freq: 2400, laut: 0.35}) },
+  schach: (c, t) => { klick(c, t); ton(c, t + 0.03, 988, 0.22, 0.12, "triangle") },
+  rochade: (c, t) => { klick(c, t); klick(c, t + 0.1, {freq: 1700}) },
+  umwandlung: (c, t) => { klick(c, t); ton(c, t + 0.03, 660, 0.12, 0.12, "triangle"); ton(c, t + 0.11, 990, 0.18, 0.12, "triangle") },
+  falsch: (c, t) => { ton(c, t, 330, 0.14, 0.16, "triangle"); ton(c, t + 0.13, 247, 0.22, 0.16, "triangle") },
+  geloest: (c, t) => [523, 659, 784, 1047].forEach((f, i) => ton(c, t + i * 0.08, f, i === 3 ? 0.45 : 0.18, 0.14, "triangle")),
+  verloren: (c, t) => [392, 330, 262].forEach((f, i) => ton(c, t + i * 0.14, f, 0.3, 0.14, "triangle"))
+}
+function spielen(name) {
+  const c = ac()
+  if (!c || !KLAENGE[name]) return
+  try { KLAENGE[name](c, c.currentTime + 0.01) } catch (e) {}
+}
+// Passenden Ton zu einem Zug (chess.js-Zug, Stellung danach)
+function zugKlang(mv, chess) {
+  if (chess.isCheck && chess.isCheck()) return "schach"
+  if (mv.promotion) return "umwandlung"
+  if (mv.flags && /[kq]/.test(mv.flags)) return "rochade"
+  if (mv.captured) return "schlag"
+  return "zug"
+}
+
 export function initQuiz(d) {
   const {$, Chess, Chessboard, COLOR, INPUT_EVENT_TYPE, Markers, Arrows, ARROW_TYPE, engine, de, load, save, MK, QUIZ, haptik = () => {}, haptikJetzt = () => {}, iosVersion = () => null, PIECE_SPRITE = ""} = d
-  const st = Object.assign({rating: 1000, n: 0, solved: 0, streak: 0, best: 0, stufe: "schwer", laenge: "gemischt", gegner: "maximal", hard: false, seen: [], hist: []}, load(QKEY, {}))
+  const st = Object.assign({rating: 1000, n: 0, solved: 0, streak: 0, best: 0, stufe: "schwer", laenge: "gemischt", gegner: "maximal", hard: false, ton: true, seen: [], hist: []}, load(QKEY, {}))
   const persist = () => save(QKEY, st)
+  const klang = name => { if (st.ton !== false) spielen(name) }
   // Wer schon gespielt hat (vor der Umstellung am 11.12.2026), startet halb eingependelt
   if (st.rd == null) st.rd = st.n ? 250 : RD_MAX
   const ALL = QUIZ.map(s => {
@@ -103,6 +158,7 @@ export function initQuiz(d) {
     const mv = P.chess.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined})
     board.setPosition(P.chess.fen(), true)
     lastMove(mv.from, mv.to)
+    klang(zugKlang(mv, P.chess))
     return mv
   }
   function onInput(ev) {
@@ -136,6 +192,7 @@ export function initQuiz(d) {
     const uci = from + to + (mv.promotion || "")
     if (uci === exp || P.chess.isCheckmate()) { // ein anderes Matt zählt auch
       P.idx++
+      klang(zugKlang(mv, P.chess))
       clearHelpers()
       lastMove(from, to)
       P.hintStep = 0
@@ -159,6 +216,7 @@ export function initQuiz(d) {
     return false
   }
   function wrong(mv, fenNachZug) {
+    klang("falsch")
     P.hearts = Math.max(0, P.hearts - 1)
     const d = fail()
     board.removeMarkers(MK.wrong)
@@ -244,6 +302,7 @@ export function initQuiz(d) {
   }
   function solved() {
     konfetti()
+    setTimeout(() => klang("geloest"), 150)
     P.done = true
     board.disableMoveInput()
     if (!P.rated) { rate(true); pop(P.delta) }
@@ -322,6 +381,7 @@ export function initQuiz(d) {
       const exp = P.p.moves[v.start + v.plies.length] || ""
       const mv = v.chess.move({from, to, promotion: exp.startsWith(from + to) && exp[4] ? exp[4] : "q"})
       haptik()
+      klang(zugKlang(mv, v.chess))
       v.plies.push(from + to + (mv.promotion || ""))
       lastMove(from, to)
       if (v.plies.length >= P.p.moves.length - v.start || v.chess.isGameOver()) setTimeout(vorPruefen, 350)
@@ -388,6 +448,7 @@ export function initQuiz(d) {
     vorEnde()
     P.hearts = Math.max(0, P.hearts - 1)
     const d = fail("loesung")
+    klang("falsch")
     setStatus(`Vorhersage falsch: ${eigener ? `dein ${nr}. Zug stimmt nicht` : `der Gegner würde nach deinem ${nr}. Zug anders antworten`}. Ein Herz weg.${abzug(d)} Spiel normal weiter.`, "bad")
     $("qNote").textContent = ""
     render()
@@ -455,6 +516,7 @@ export function initQuiz(d) {
     if (!P.chess.moves({square: from, verbose: true}).some(m => m.to === to)) return false
     haptik()
     const mv = P.chess.move({from, to, promotion: "q"})
+    klang(zugKlang(mv, P.chess))
     clearHelpers()
     lastMove(mv.from, mv.to)
     if (!weiterEnde()) computerZug()
@@ -488,6 +550,7 @@ export function initQuiz(d) {
     if (c.isCheckmate()) {
       const duGewinnst = c.turn() !== P.me
       if (duGewinnst) konfetti()
+      setTimeout(() => klang(duGewinnst ? "geloest" : "verloren"), 300)
       setStatus(duGewinnst ? "Matt! Partie gewonnen." : "Matt, Stockfish gewinnt.", duGewinnst ? "good" : "bad")
     } else setStatus(c.isStalemate() ? "Patt, remis." : c.isInsufficientMaterial() ? "Remis, zu wenig Material zum Mattsetzen." : "Remis.")
     return true
@@ -640,6 +703,7 @@ export function initQuiz(d) {
     $("qLaenge").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.laenge === st.laenge))
     $("qGegner").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.gegner === st.gegner))
     $("qHard").checked = st.hard
+    $("qTon").checked = st.ton !== false
     const quote = st.n ? Math.round(100 * st.solved / st.n) : 0
     $("qStats").innerHTML = st.n
       ? `<b>${st.solved}</b> von ${st.n} gelöst (${quote} %) · Serie <b>${st.streak}</b> · Bestwert <b>${st.best}</b>` +
@@ -712,6 +776,7 @@ export function initQuiz(d) {
   $("qStufe").onclick = e => { const b = e.target.closest("[data-stufe]"); if (b) { st.stufe = b.dataset.stufe; persist(); render() } }
   $("qLaenge").onclick = e => { const b = e.target.closest("[data-laenge]"); if (b) { st.laenge = b.dataset.laenge; persist(); render() } }
   $("qHard").onchange = e => { st.hard = e.target.checked; persist() }
+  $("qTon").onchange = e => { st.ton = e.target.checked; persist(); if (st.ton) spielen("zug") }
   $("qGegner").onclick = e => { const b = e.target.closest("[data-gegner]"); if (b) { st.gegner = b.dataset.gegner; persist(); render() } }
   // Vibration testen: direkt im Antippen auslösen, dann ist klar, ob es am iPhone oder an den Zügen liegt
   $("qHaptik").onclick = () => {
