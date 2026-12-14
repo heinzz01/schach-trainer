@@ -192,6 +192,7 @@ export function initQuiz(d) {
     const uci = from + to + (mv.promotion || "")
     if (uci === exp || P.chess.isCheckmate()) { // ein anderes Matt zählt auch
       P.idx++
+      P.falsch = null
       klang(zugKlang(mv, P.chess))
       clearHelpers()
       lastMove(from, to)
@@ -221,6 +222,8 @@ export function initQuiz(d) {
     const d = fail()
     board.removeMarkers(MK.wrong)
     board.addMarker(MK.wrong, mv.to)
+    // Merken, damit „Meinen Zug ausspielen“ ihn gegen Stockfish weiterspielen kann (Wunsch HP, 14.12.2026)
+    P.falsch = {from: mv.from, to: mv.to, promotion: mv.promotion, san: mv.san}
     setStatus(`${de(mv.san)} ist nicht der beste Zug. Ein Herz weg.${abzug(d)}`, "bad")
     $("qNote").textContent = P.hearts ? "" : "Keine Herzen mehr – du kannst trotzdem weitersuchen oder dir die Lösung zeigen lassen."
     render()
@@ -235,6 +238,8 @@ export function initQuiz(d) {
       if (r.mate !== null && r.mate > 0) t += ` und setzt in ${r.mate} ${r.mate === 1 ? "Zug" : "Zügen"} matt.`
       else if (r.score > 250) t += " und steht danach klar besser."
       else if (r.score > 80) t += " und steht danach etwas besser."
+      else if (r.mate !== null && r.mate < 0) t = `Coach: ${de(mv.san)} ist auch stark, du setzt danach in ${-r.mate} ${r.mate === -1 ? "Zug" : "Zügen"} matt. Die Lösung ist aber noch schneller.`
+      else if (r.score < -250) t = `Coach: ${de(mv.san)} ist auch gut, du stehst danach klar besser (Gegner würde ${de(ant.san)} spielen). Die Lösung ist aber noch stärker.`
       else t += ". Es gibt aber einen stärkeren Zug für dich."
       $("qNote").textContent = t + (P.hearts ? "" : " Keine Herzen mehr – du kannst trotzdem weitersuchen.")
     })
@@ -556,8 +561,28 @@ export function initQuiz(d) {
     return true
   }
 
+  // Den eigenen, als falsch gewerteten Zug doch ausführen und gegen Stockfish zu Ende spielen
+  // (Wunsch HP, 14.12.2026: „Das Game will ich ausspielen, so sehe ich nicht, dass ich einen guten Zug gemacht habe“).
+  // Die Aufgabe ist damit beendet; gewertet ist sie schon durch den Fehler.
+  function meinZugAusspielen() {
+    if (!P || !P.falsch || P.done || P.busy || P.vor) return
+    if (P.ansicht != null) zurueckLive()
+    const f = P.falsch
+    P.falsch = null
+    const mv = P.chess.move({from: f.from, to: f.to, promotion: f.promotion || "q"})
+    if (!mv) return
+    P.done = true
+    clearHelpers()
+    board.disableMoveInput()
+    board.setPosition(P.chess.fen(), true)
+    lastMove(mv.from, mv.to)
+    klang(zugKlang(mv, P.chess))
+    weiterspielen(`Du spielst ${de(mv.san)} aus.`, 600)
+  }
+
   async function solution() {
     if (!P || P.done || P.busy) return
+    P.falsch = null
     if (P.ansicht != null) zurueckLive()
     fail("loesung")
     render()
@@ -690,6 +715,8 @@ export function initQuiz(d) {
     $("qNext").classList.toggle("hidden", !done)
     $("qRetry").classList.toggle("hidden", !done)
     $("qPlayOn").classList.toggle("hidden", !done || !!P.weiter || P.chess.isGameOver())
+    $("qMeinZug").classList.toggle("hidden", !(P && P.falsch && !done && !vor))
+    if (P && P.falsch) $("qMeinZug").title = `${de(P.falsch.san)} trotzdem ziehen und gegen Stockfish zu Ende spielen (beendet die Aufgabe)`
     // Kosten vorher anzeigen (Wunsch HP): solange die Aufgabe noch nicht gewertet ist, steht der Abzug am Knopf
     const offen = P && P.p && !P.done && !P.nochmal
     const marke = d => d ? `<small class="q-kosten">${fmt(d)}</small>` : ""
@@ -762,6 +789,7 @@ export function initQuiz(d) {
   $("qNext").onclick = () => start()
   $("qRetry").onclick = () => P && start(P.p, true)
   $("qPlayOn").onclick = weiterspielen
+  $("qMeinZug").onclick = meinZugAusspielen
   $("qVor").onclick = vorStart
   $("qVorUndo").onclick = vorZurueck
   $("qVorStop").onclick = vorAbbrechen
