@@ -2423,8 +2423,8 @@ async function n8n(art, body, timeoutMs = 20000) {
 const n8nOk = d => { if (!d.ok) throw new Error(d.fehler || "Fehler"); return d }
 const WISH_API = WEB ? {
   async list() { const d = n8nOk(await n8n("wunsch", {aktion: "liste"})); return {list: d.wuensche, run: d.lauf} },
-  async create(text, kontext, freigeben) { return n8nOk(await n8n("wunsch", {aktion: "neu", text, kontext, status: freigeben ? "freigegeben" : "offen"})).wunsch },
-  async patch(id, body) { n8nOk(await n8n("wunsch", {aktion: "aendern", id, ...body})) },
+  async create(text, kontext, freigeben) { return n8nOk(await n8n("wunsch", {aktion: "neu", text, kontext, von: wishName(), status: freigeben ? "freigegeben" : "offen"})).wunsch },
+  async patch(id, body) { n8nOk(await n8n("wunsch", {aktion: "aendern", id, von: wishName(), ...body})) },
   async del(id) { n8nOk(await n8n("wunsch", {aktion: "loeschen", id})) },
   async push() { return n8nOk(await n8n("wunsch", {aktion: "alle_freigeben"})).freigegeben },
 } : {
@@ -2436,7 +2436,7 @@ const WISH_API = WEB ? {
     return {list: await r.json(), run}
   },
   async create(text, kontext, freigeben) {
-    const r = await fetch("api/wuensche", {method: "POST", body: JSON.stringify({text, kontext})})
+    const r = await fetch("api/wuensche", {method: "POST", body: JSON.stringify({text, kontext, von: wishName()})})
     if (!r.ok) throw new Error()
     const w = await r.json()
     if (freigeben) {
@@ -2445,10 +2445,13 @@ const WISH_API = WEB ? {
     }
     return w
   },
-  async patch(id, body) { await fetch("api/wuensche/" + id, {method: "POST", body: JSON.stringify(body)}) },
+  async patch(id, body) { await fetch("api/wuensche/" + id, {method: "POST", body: JSON.stringify({von: wishName(), ...body})}) },
   async del(id) { await fetch("api/wuensche/" + id, {method: "DELETE"}) },
   async push() { const r = await fetch("api/wuensche/push", {method: "POST"}); return (await r.json()).freigegeben },
 }
+// Wer den Wunsch notiert (HP entwickelt mit Freunden, seit 17.12.2026). Einmal eintippen, bleibt auf dem Gerät.
+const WISH_NAME = "schach-wunsch-name"
+const wishName = () => (localStorage.getItem(WISH_NAME) || "").trim().slice(0, 30)
 const KEIN_SERVER = WEB ? "keine Verbindung zur Wunschliste" : "der Server antwortet nicht"
 
 async function wishLoad() {
@@ -2464,13 +2467,15 @@ async function wishLoad() {
 // Status einer Notiz, wie er in der App heißt
 const WISH_STATUS = {
   offen: ["Entwurf", ""], freigegeben: ["Übergeben – kommt beim nächsten Lauf dran", "sent"],
-  in_arbeit: ["Claude arbeitet daran", "sent"], rueckfrage: ["Rückfrage von Claude", "ask"], erledigt: ["Umgesetzt", "done"]
+  in_arbeit: ["Claude arbeitet daran", "sent"], rueckfrage: ["Rückfrage von Claude", "ask"], erledigt: ["Umgesetzt", "done"],
+  rueckgaengig: ["Wird zurückgenommen – beim nächsten Lauf", "ask"], zurueckgenommen: ["Zurückgenommen", ""]
 }
+const UMGESETZT = ["erledigt", "zurueckgenommen"]
 function wishRender() {
-  const active = W.list.filter(w => w.status !== "erledigt")
+  const active = W.list.filter(w => !UMGESETZT.includes(w.status))
   const drafts = W.list.filter(w => w.status === "offen")
   const asks = W.list.filter(w => w.status === "rueckfrage")
-  const done = W.list.filter(w => w.status === "erledigt").slice(-5).reverse()
+  const done = W.list.filter(w => UMGESETZT.includes(w.status)).slice(-8).reverse()
   $("wishCount").textContent = active.length
   $("wishCount").classList.toggle("hidden", !active.length)
   $("wishCount").classList.toggle("ask", asks.length > 0)
@@ -2483,18 +2488,20 @@ function wishRender() {
   }
   const item = w => {
     const [label, cls] = WISH_STATUS[w.status] || [w.status, ""]
-    const meta = [w.erstellt, w.kontext && w.kontext.ansicht && ctxLabel(w.kontext)].filter(Boolean).map(esc).join(" · ")
+    const meta = [w.von && "von " + w.von, w.erstellt, w.kontext && w.kontext.ansicht && ctxLabel(w.kontext)].filter(Boolean).map(esc).join(" · ")
     return `<div class="wish-item ${w.status}">
       <span class="wish-status ${cls}">${label}</span>
       <div class="wish-text">${esc(w.text)}</div>
       <div class="wish-meta">${meta}</div>
-      ${w.antwort ? `<div class="wish-answer ${cls}">${w.status === "erledigt" ? "✓ " : "❓ "}${esc(w.antwort)}</div>` : ""}
+      ${w.antwort ? `<div class="wish-answer ${cls}">${w.status === "rueckfrage" ? "❓ " : "✓ "}${esc(w.antwort)}</div>` : ""}
       ${w.status === "rueckfrage" ? `<button class="btn small primary" data-reply="${w.id}">Antworten</button>` : ""}
       ${w.status === "freigegeben" ? `<button class="btn small ghost" data-back="${w.id}">Zurückholen</button>` : ""}
-      ${w.status !== "erledigt" && w.status !== "in_arbeit" ? `<button class="btn ghost small wish-del" data-del="${w.id}" title="Wunsch löschen">🗑</button>` : ""}
+      ${w.status === "erledigt" ? `<button class="btn small ghost" data-undo="${w.id}">Rückgängig machen</button>` : ""}
+      ${w.status === "rueckgaengig" ? `<button class="btn small ghost" data-keep="${w.id}">Doch behalten</button>` : ""}
+      ${!UMGESETZT.includes(w.status) && w.status !== "in_arbeit" && w.status !== "rueckgaengig" ? `<button class="btn ghost small wish-del" data-del="${w.id}" title="Wunsch löschen">🗑</button>` : ""}
     </div>`
   }
-  const order = {rueckfrage: 0, offen: 1, freigegeben: 2, in_arbeit: 3}
+  const order = {rueckfrage: 0, offen: 1, freigegeben: 2, rueckgaengig: 3, in_arbeit: 4}
   $("wishList").innerHTML =
     (active.length ? `<div class="gb-title">Aktuell (${active.length})</div>` + [...active].sort((a, b) => order[a.status] - order[b.status]).map(item).join("")
       : `<div class="muted">Noch keine Wünsche.</div>`) +
@@ -2511,6 +2518,7 @@ function wishToggle(show = !W.open) {
   document.body.classList.toggle("wish-offen", show) // Handy: Fenster füllt den Bildschirm, Seite dahinter steht still
   if (!show) return
   $("wishCtxLabel").textContent = ctxLabel(wishContext())
+  $("wishVon").value = wishName()
   $("wishMsg").textContent = ""
   wishLoad()
   $("wishPanel").scrollTop = 0
@@ -2539,6 +2547,7 @@ async function wishSave(send = false) {
   }
   $("wishSave").disabled = $("wishSend").disabled = false
 }
+$("wishVon").addEventListener("input", () => localStorage.setItem(WISH_NAME, $("wishVon").value.trim().slice(0, 30)))
 $("wishBtn").onclick = () => wishToggle()
 $("wishClose").onclick = () => wishToggle(false)
 $("wishSave").onclick = () => wishSave(false)
@@ -2553,6 +2562,11 @@ $("wishList").onclick = async e => {
     return wishLoad()
   }
   if (b.dataset.back) return wishPatch(b.dataset.back, {status: "offen"})
+  if (b.dataset.undo) {
+    if (!confirm("Diese Änderung zurücknehmen? Claude baut sie beim nächsten Lauf (gegen 6 Uhr) wieder aus, alles andere bleibt.")) return
+    return wishPatch(b.dataset.undo, {status: "rueckgaengig"})
+  }
+  if (b.dataset.keep) return wishPatch(b.dataset.keep, {status: "erledigt"})
   if (b.dataset.reply) {
     const w = W.list.find(x => x.id === b.dataset.reply)
     const answer = prompt(`Claude fragt: ${w.antwort}\n\nDeine Antwort:`)

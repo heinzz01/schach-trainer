@@ -645,3 +645,8 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* erlaubt S
   html:has(body.wish-offen), body.wish-offen { overflow: hidden; overscroll-behavior: none; }
   body.wish-offen .wish-btn { display: none; }
 }
+.wish-von { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.wish-von input { flex: 1; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--surface-3); border-radius: 8px; padding: 6px 10px; }
+@media (hover: none) { .wish-von input { font-size: 16px; } }
+.wish-item.zurueckgenommen { opacity: .6; }
+.wish-item.rueckgaengig { border: 1px dashed var(--gold); }
