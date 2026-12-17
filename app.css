@@ -650,3 +650,7 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* erlaubt S
 @media (hover: none) { .wish-von input { font-size: 16px; } }
 .wish-item.zurueckgenommen { opacity: .6; }
 .wish-item.rueckgaengig { border: 1px dashed var(--gold); }
+.pair-show { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; background: var(--accent-soft); border-radius: 8px; padding: 10px; color: var(--text); font-size: 13px; }
+.pair-show.hidden { display: none; }
+.pair-show p { margin: 0; }
+.pair-show textarea { font: 12px ui-monospace, Menlo, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--surface-3); border-radius: 8px; padding: 8px; resize: none; word-break: break-all; }

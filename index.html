@@ -315,8 +315,8 @@
     <div class="wish-head"><b>Verbesserung notieren</b><button class="btn small" id="wishClose">Schließen</button></div>
     <!-- Nur in der Web-App auf dem iPhone: Zugang vom Mac einfügen -->
     <div class="pair-box hidden" id="pairBox">
-      <b>iPhone mit dem Mac verbinden</b>
-      <p>Damit Wünsche und Fotos auch vom iPhone aus gehen: Auf dem Mac in der Schach-App „💡 Idee“ öffnen und unten „📱 iPhone verbinden“ klicken. Dann hier einfügen.</p>
+      <b>Verbindungscode einfügen</b>
+      <p>Damit du Wünsche schicken und Fotos erkennen lassen kannst, brauchst du den Verbindungscode. Er kommt aus der Schach-App auf dem Mac („Idee“, unten „Verbindungscode zeigen“), entweder über die Zwischenablage oder per Nachricht. Dann hier einfügen.</p>
       <div class="btn-row wrap"><button class="btn primary" id="pairPaste">Einfügen</button></div>
       <textarea id="pairText" rows="2" placeholder="… oder den Code hier hineintippen und „Einsetzen“ wählen"></textarea>
       <div class="btn-row wrap"><button class="btn small" id="pairOk">Code übernehmen</button></div>
@@ -331,7 +331,14 @@
     <button class="btn primary" id="wishPush">🚀 An Claude übergeben</button>
     <div class="wish-foot">Entwürfe sammeln, dann „An Claude übergeben“: Claude schaut einmal täglich (gegen 6 Uhr) nach, setzt die übergebenen Wünsche um und hakt sie hier ab. Bei Unklarem kommt eine Rückfrage. Sofort geht es mit „Update die Schach-App“ im Chat.
       <div id="wishRun" class="wish-run"></div>
-      <button class="btn ghost small hidden" id="pairCopy" title="Zugang für die Web-App auf dem iPhone in die Zwischenablage kopieren">📱 iPhone verbinden</button>
+      <button class="btn ghost small hidden" id="pairCopy" title="Code, mit dem ein iPhone (deins oder das eines Freundes) Wünsche schicken kann">Verbindungscode zeigen</button>
+      <div class="pair-show hidden" id="pairShow">
+        <p><b>Für dein iPhone:</b> „Kopieren“, dann auf dem iPhone in der Schach-App „Idee“ und „Einfügen“ (gleiche Apple-ID).</p>
+        <p><b>Für einen Freund:</b> „Kopieren“ und ihm den Code per Nachricht schicken, zusammen mit dem Link https://heinzz01.github.io/schach-trainer/. Er öffnet dort „Idee“, fügt den Code ein und trägt seinen Namen ein. Damit kann er Wünsche schicken, die Claude umsetzt, und die Foto-Erkennung nutzen.</p>
+        <textarea id="pairCode" rows="4" readonly></textarea>
+        <div class="btn-row wrap"><button class="btn small primary" id="pairCodeCopy">Kopieren</button><button class="btn small ghost" id="pairCodeHide">Ausblenden</button></div>
+        <div class="wish-msg" id="pairCodeMsg"></div>
+      </div>
       <button class="btn ghost small hidden" id="pairAgain">Verbindung zum Mac neu einrichten</button></div>
   </div>
 

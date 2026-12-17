@@ -2493,7 +2493,7 @@ function wishRender() {
       <span class="wish-status ${cls}">${label}</span>
       <div class="wish-text">${esc(w.text)}</div>
       <div class="wish-meta">${meta}</div>
-      ${w.antwort ? `<div class="wish-answer ${cls}">${w.status === "rueckfrage" ? "❓ " : "✓ "}${esc(w.antwort)}</div>` : ""}
+      ${w.antwort ? `<div class="wish-answer ${cls}">${UMGESETZT.includes(w.status) ? "✓ " : "❓ "}${esc(w.antwort)}</div>` : ""}
       ${w.status === "rueckfrage" ? `<button class="btn small primary" data-reply="${w.id}">Antworten</button>` : ""}
       ${w.status === "freigegeben" ? `<button class="btn small ghost" data-back="${w.id}">Zurückholen</button>` : ""}
       ${w.status === "erledigt" ? `<button class="btn small ghost" data-undo="${w.id}">Rückgängig machen</button>` : ""}
@@ -2607,10 +2607,21 @@ function pairRender(force) {
   $("pairAgain").classList.toggle("hidden", !WEB || show)
   $("pairCopy").classList.toggle("hidden", WEB)
 }
+// Code aus einer weitergeleiteten Nachricht holen: Text davor und danach, Zeilenumbrüche mitten im Code (HP, 17.12.2026).
+// Hinter dem Code stehende Wörter hängen sich ohne Leerzeichen an, darum vom längsten möglichen Stück abwärts probieren.
+function codeLesen(text) {
+  const t = String(text)
+  const i = t.indexOf("SCHACH1:")
+  const roh = (i >= 0 ? t.slice(i + 8) : t).replace(/\s+/g, "").match(/^[A-Za-z0-9+/=]*/)[0]
+  for (let n = roh.length - roh.length % 4; n >= Math.max(4, roh.length - 80); n -= 4) {
+    try { const d = JSON.parse(atob(roh.slice(0, n))); if (d && (d.foto || d.wunsch)) return d } catch {}
+  }
+  throw new Error()
+}
 async function pairApply(code) {
   let d
   try {
-    d = JSON.parse(atob(code.trim().replace(/^SCHACH1:/, "")))
+    d = codeLesen(code)
     if (!d.foto && !d.wunsch) throw new Error()
   } catch { $("pairMsg").textContent = "Das ist kein gültiger Code. Bitte auf dem Mac neu kopieren."; return }
   const vorher = zugang()
@@ -2632,8 +2643,10 @@ async function pairApply(code) {
   $("pairText").value = ""
   if (!$("wishMsg").textContent) {
     $("wishMsg").className = "wish-msg good"
-    $("wishMsg").textContent = "Verbunden. Wünsche und Fotos gehen jetzt vom iPhone aus."
+    $("wishMsg").textContent = wishName() ? "Verbunden. Wünsche und Fotos gehen jetzt vom iPhone aus."
+      : "Verbunden. Trag jetzt oben bei „Dein Name“ deinen Namen ein, damit man sieht, von wem ein Wunsch kommt."
   }
+  if (!wishName()) $("wishVon").focus()
   wishLoad()
 }
 $("pairOk").onclick = () => pairApply($("pairText").value)
@@ -2642,17 +2655,31 @@ $("pairPaste").onclick = async () => {
   catch { $("pairMsg").textContent = "Einfügen ging nicht. Bitte ins Feld tippen und „Einsetzen“ wählen." }
 }
 $("pairAgain").onclick = () => pairRender(true)
+// Mac: Code sichtbar zeigen (HP, 17.12.2026: auch für Freunde, die ihn per Nachricht bekommen)
 $("pairCopy").onclick = async () => {
+  const box = $("pairShow")
+  if (!box.classList.contains("hidden")) return box.classList.add("hidden")
+  $("pairCodeMsg").textContent = ""
   try {
     const d = await (await fetch("api/iphone-code")).json()
-    await navigator.clipboard.writeText(d.code)
-    $("wishMsg").className = "wish-msg good"
-    $("wishMsg").textContent = "Zugang kopiert. Auf dem iPhone die Schach-App öffnen, „💡 Idee“ antippen und „Einfügen“ drücken (gleiche Apple-ID, Bluetooth an)."
-  } catch {
+    if (!d.code) throw new Error(d.fehler || "")
+    $("pairCode").value = d.code
+    box.classList.remove("hidden")
+    $("pairCode").select()
+  } catch (e) {
     $("wishMsg").className = "wish-msg bad"
-    $("wishMsg").textContent = "Kopieren hat nicht geklappt."
+    $("wishMsg").textContent = "Der Code ließ sich nicht holen" + (e.message ? ": " + e.message : ".")
   }
 }
+$("pairCodeCopy").onclick = async () => {
+  const f = $("pairCode")
+  let ok = false
+  try { await navigator.clipboard.writeText(f.value); ok = true }
+  catch { f.focus(); f.select(); try { ok = document.execCommand("copy") } catch {} }
+  $("pairCodeMsg").className = "wish-msg " + (ok ? "good" : "bad")
+  $("pairCodeMsg").textContent = ok ? "Kopiert." : "Kopieren ging nicht. Der Code ist markiert, mit ⌘C kopieren."
+}
+$("pairCodeHide").onclick = () => $("pairShow").classList.add("hidden")
 pairRender()
 wishLoad()
 // Updates (HP, 11.12.2026: sah auf dem iPhone noch eine alte Version): Bei jedem Öffnen der App fragt sie nach einer
