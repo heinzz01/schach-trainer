@@ -629,3 +629,19 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* erlaubt S
 .update-hinweis { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 300;
   background: #81b64c; color: #fff; font-weight: 800; padding: 8px 16px; border-radius: 99px; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
 .q-bonus { margin-left: 6px; font-size: 12px; font-weight: 800; color: #81b64c; }
+
+/* Ideen-Fenster auf dem Handy (HP, 17.12.2026: „buggt, man kommt nicht zurück, kann nicht scrollen“):
+   ganzer Bildschirm, eigener Bildlauf, Kopf mit „Schließen“ bleibt immer oben stehen, Seite dahinter steht still */
+@media (max-width: 600px) {
+  .wish-panel {
+    inset: 0; width: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; z-index: 400;
+    padding: 0 16px calc(24px + env(safe-area-inset-bottom)); overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  .wish-head {
+    position: sticky; top: 0; z-index: 2; background: var(--surface); margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .wish-head #wishClose { min-width: 44px; min-height: 40px; font-size: 18px; }
+  html:has(body.wish-offen), body.wish-offen { overflow: hidden; overscroll-behavior: none; }
+  body.wish-offen .wish-btn { display: none; }
+}

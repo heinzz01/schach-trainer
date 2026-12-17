@@ -2508,11 +2508,14 @@ async function wishPatch(id, body) {
 function wishToggle(show = !W.open) {
   W.open = show
   $("wishPanel").classList.toggle("hidden", !show)
+  document.body.classList.toggle("wish-offen", show) // Handy: Fenster füllt den Bildschirm, Seite dahinter steht still
   if (!show) return
   $("wishCtxLabel").textContent = ctxLabel(wishContext())
   $("wishMsg").textContent = ""
   wishLoad()
-  setTimeout(() => $("wishText").focus(), 0)
+  $("wishPanel").scrollTop = 0
+  // Auf dem Handy nicht gleich die Tastatur öffnen: sie schob das Fenster weg (HP, 17.12.2026)
+  if (!matchMedia("(hover: none)").matches) setTimeout(() => $("wishText").focus(), 0)
 }
 // send: den neuen Wunsch gleich an Claude übergeben (nur diesen, andere Entwürfe bleiben Entwürfe)
 async function wishSave(send = false) {

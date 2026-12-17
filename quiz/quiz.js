@@ -764,7 +764,10 @@ export function initQuiz(d) {
     if (!imFokus() || e.touches.length !== 1 || e.target.closest("#quizBoard, .wish-panel, .more-sheet")) { wisch = null; return }
     wisch = {y: e.touches[0].clientY, t: Date.now()}
   }, {passive: true})
-  document.addEventListener("touchmove", e => { if (imFokus()) e.preventDefault() }, {passive: false})
+  // Im Ideen-Fenster und im ⋯-Menü darf gescrollt werden (HP, 17.12.2026: dort ging vorher nichts)
+  document.addEventListener("touchmove", e => {
+    if (imFokus() && !e.target.closest(".wish-panel, .more-sheet")) e.preventDefault()
+  }, {passive: false})
   document.addEventListener("touchend", e => {
     if (!wisch || !imFokus()) return
     const dy = wisch.y - e.changedTouches[0].clientY, dt = Date.now() - wisch.t
